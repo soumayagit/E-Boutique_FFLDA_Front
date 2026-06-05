@@ -1,0 +1,46 @@
+import 'package:get/get.dart';
+import '../modules/auth/binding/auth_binding.dart';
+import '../modules/auth/views/login_view.dart';
+import '../modules/auth/views/register_view.dart';
+import '../modules/auth/views/forgot_password_view.dart';
+import '../modules/users/bindings/user_binding.dart';
+import '../modules/users/views/profile_view.dart';
+import '../modules/users/views/role_management_view.dart';
+import '../modules/home/views/home_view.dart';
+import '../modules/home/bindings/home_binding.dart';
+
+abstract class AppPages {
+  static const initial = '/login';
+
+  static final routes = [
+    GetPage(
+      name: '/login',
+      page: () => const LoginView(),
+      binding: AuthBinding(),
+    ),
+    GetPage(
+      name: '/register',
+      page: () => const RegisterView(),
+      binding: AuthBinding(),
+    ),
+    GetPage(
+      name: '/home',
+      page: () => const HomeView(),
+      bindings: [HomeBinding(), UserBinding()], // ← UserBinding ici aussi
+    ),
+    GetPage(
+      name: '/profile',
+      page: () => const ProfileView(),
+      binding: UserBinding(),
+    ),
+    GetPage(
+      name: '/forgot-password',
+      page: () => const ForgotPasswordView(),
+    ),
+    GetPage(
+      name: '/admin/roles',
+      page: () => const RoleManagementView(),
+      binding: UserBinding(),
+    ),
+  ];
+}
