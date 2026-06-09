@@ -15,6 +15,7 @@ dependencies:
   cupertino_icons: ^1.0.2
   shared_preferences: ^2.2.2
   dio: ^5.9.2
+  flutter_screenutil: ^5.9.0
 
 dev_dependencies:
   flutter_test:
@@ -25,4 +26,3 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/logo_france_lutte.png
-    

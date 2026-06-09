@@ -8,6 +8,8 @@ import '../modules/users/views/profile_view.dart';
 import '../modules/users/views/role_management_view.dart';
 import '../modules/home/views/home_view.dart';
 import '../modules/home/bindings/home_binding.dart';
+import '../modules/catalog/views/catalog_page.dart';
+import '../modules/catalog/bindings/catalog_binding.dart';
 
 abstract class AppPages {
   static const initial = '/login';
@@ -26,7 +28,7 @@ abstract class AppPages {
     GetPage(
       name: '/home',
       page: () => const HomeView(),
-      bindings: [HomeBinding(), UserBinding()], // ← UserBinding ici aussi
+      bindings: [HomeBinding(), UserBinding()],
     ),
     GetPage(
       name: '/profile',
@@ -41,6 +43,11 @@ abstract class AppPages {
       name: '/admin/roles',
       page: () => const RoleManagementView(),
       binding: UserBinding(),
+    ),
+    GetPage(
+      name: '/catalogue',
+      page: () => const CatalogPage(),
+      binding: CatalogBinding(),
     ),
   ];
 }

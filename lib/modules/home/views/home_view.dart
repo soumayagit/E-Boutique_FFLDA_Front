@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../core/app_constants.dart';
+import '../../users/controllers/user_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class HomeView extends StatelessWidget {
   const HomeView({super.key});
@@ -36,21 +38,44 @@ class HomeView extends StatelessWidget {
   }
 
   Widget _buildHeader() {
+    final userCtrl = Get.find<UserController>();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: const BoxDecoration(color: kNavy),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          FranceLutteLogo(size: 60),
-          const Text(
-            'E-Boutique FFLDA',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+          FranceLutteLogo(size: 50),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Obx(() {
+              final u = userCtrl.user.value;
+              final name = u != null
+                  ? '${u.firstName} ${u.lastName}'.trim()
+                  : '';
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'E-Boutique FFLDA',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (name.isNotEmpty)
+                    Text(
+                      'Bonjour, $name 👋',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.7),
+                        fontSize: 11,
+                      ),
+                    ),
+                ],
+              );
+            }),
           ),
           Row(
             children: [
@@ -113,8 +138,11 @@ class HomeView extends StatelessWidget {
             child: Text('Annuler', style: TextStyle(color: kMuted)),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               Get.back();
+              // Supprime le token
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.remove('access_token');
               Get.offAllNamed('/login');
             },
             style: ElevatedButton.styleFrom(
@@ -135,6 +163,7 @@ class HomeView extends StatelessWidget {
   }
 
   Widget _buildHero() {
+    final userCtrl = Get.find<UserController>();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -146,8 +175,13 @@ class HomeView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Bienvenue sur',
-              style: TextStyle(color: kMuted, fontSize: 12)),
+          Obx(() {
+            final name = userCtrl.user.value?.firstName ?? '';
+            return Text(
+              name.isNotEmpty ? 'Bonjour $name 👋' : 'Bienvenue sur',
+              style: TextStyle(color: kMuted, fontSize: 12),
+            );
+          }),
           const SizedBox(height: 4),
           const Text(
             'E-Boutique FFLDA',
@@ -162,7 +196,7 @@ class HomeView extends StatelessWidget {
             width: double.infinity,
             height: 42,
             child: ElevatedButton(
-              onPressed: () {},
+              onPressed: () => Get.toNamed('/catalogue'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: kRed,
                 elevation: 0,
@@ -204,10 +238,10 @@ class HomeView extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           crossAxisSpacing: 10,
           mainAxisSpacing: 10,
-          childAspectRatio: 10.2,
+          childAspectRatio: 4.2,
           children: [
-            _buildActionCard(
-                Icons.shopping_bag_outlined, 'Catalogue', () {}),
+           _buildActionCard(
+    Icons.shopping_bag_outlined, 'Catalogue', () => Get.toNamed('/catalogue')),
             _buildActionCard(
                 Icons.shopping_cart_outlined, 'Panier', () {}),
             _buildActionCard(Icons.history, 'Commandes', () {}),
@@ -261,8 +295,8 @@ class HomeView extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           _buildNavItem(Icons.home, 'Accueil', true, () {}),
-          _buildNavItem(
-              Icons.category_outlined, 'Catalogue', false, () {}),
+         _buildNavItem(
+    Icons.category_outlined, 'Catalogue', false, () => Get.toNamed('/catalogue')),
           _buildNavItem(
               Icons.shopping_cart_outlined, 'Panier', false, () {}),
           _buildNavItem(
@@ -303,7 +337,7 @@ class HomeView extends StatelessWidget {
 
 // ── BANNER CAROUSEL ──────────────────────────────────────────────────────────
 
-class _BannerCarousel extends StatefulWidget {   // ← StatefulWidget obligatoire
+class _BannerCarousel extends StatefulWidget {
   const _BannerCarousel();
 
   @override
@@ -320,7 +354,7 @@ class _BannerCarouselState extends State<_BannerCarousel> {
       badge: 'FFLDA',
       title: 'Nouvelle collection',
       subtitle: 'Tenues officielles France Lutte 2026',
-    darkColor: Color(0xFF1A2E6E),  
+      darkColor: Color(0xFF1A2E6E),
       accentColor: Color(0xFFE8001C),
     ),
     _BannerItem(
@@ -404,8 +438,7 @@ class _BannerCarouselState extends State<_BannerCarousel> {
                         child: Container(
                           width: 100,
                           height: 220,
-                          color:
-                              const Color(0xFF4A90D9).withOpacity(0.35),
+                          color: const Color(0xFF4A90D9).withOpacity(0.35),
                         ),
                       ),
                     ),

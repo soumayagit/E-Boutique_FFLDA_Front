@@ -77,7 +77,11 @@ class AuthController extends GetxController {
 
   final auth = AuthModel.fromJson(jsonDecode(response.body));
 
-  // ← put avec fenix au lieu de find
+  // ← sauvegarde le token
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setString('access_token', auth.accessToken);
+
+  // ← put permanent
   final userController = Get.put(UserController(), permanent: true);
   userController.setToken(auth.accessToken);
 

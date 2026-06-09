@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../models/user_model.dart';
 
@@ -25,6 +26,21 @@ class UserController extends GetxController {
   static const baseUrl = 'http://localhost:3000/api/v1';
   String? _token;
 
+  @override
+  void onInit() {
+    super.onInit();
+    _loadTokenAndProfile(); // ← charge le token sauvegardé
+  }
+
+  Future<void> _loadTokenAndProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('access_token');
+    if (token != null && token.isNotEmpty) {
+      _token = token;
+      await getProfile();
+    }
+  }
+
   void setToken(String token) {
     _token = token;
     getProfile();
@@ -44,16 +60,27 @@ class UserController extends GetxController {
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        user.value = UserModel.fromJson(data);
+        user.value         = UserModel.fromJson(data);
         firstNameCtrl.text = user.value?.firstName ?? '';
         lastNameCtrl.text  = user.value?.lastName  ?? '';
-        phoneCtrl.text     = user.value?.phone      ?? '';
+        phoneCtrl.text     = user.value?.phone     ?? '';
+      } else if (response.statusCode == 401) {
+        // Token expiré → retour login
+        _clearTokenAndRedirect();
       }
     } catch (e) {
       errorMessage.value = 'Erreur réseau';
     } finally {
       isLoading.value = false;
     }
+  }
+
+  Future<void> _clearTokenAndRedirect() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('access_token');
+    _token = null;
+    user.value = null;
+    Get.offAllNamed('/login');
   }
 
   Future<void> updateProfile() async {
@@ -72,9 +99,14 @@ class UserController extends GetxController {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         user.value = UserModel.fromJson(data);
-        Get.snackbar('Succès', 'Profil mis à jour',
-            backgroundColor: const Color(0xFF1D9E75),
-            colorText: Colors.white);
+        Get.snackbar(
+          'Succès', 'Profil mis à jour',
+          backgroundColor: const Color(0xFF1D9E75),
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          borderRadius: 8,
+        );
       } else {
         errorMessage.value = 'Erreur lors de la mise à jour';
       }
@@ -105,9 +137,14 @@ class UserController extends GetxController {
         currentPasswordCtrl.clear();
         newPasswordCtrl.clear();
         confirmPasswordCtrl.clear();
-        Get.snackbar('Succès', 'Mot de passe modifié',
-            backgroundColor: const Color(0xFF1D9E75),
-            colorText: Colors.white);
+        Get.snackbar(
+          'Succès', 'Mot de passe modifié',
+          backgroundColor: const Color(0xFF1D9E75),
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          borderRadius: 8,
+        );
       } else {
         final body = jsonDecode(response.body);
         errorMessage.value = body['message'] ?? 'Erreur';
@@ -158,14 +195,24 @@ class UserController extends GetxController {
             role:      role,
           );
         }
-        Get.snackbar('Succès', 'Rôle mis à jour',
-            backgroundColor: const Color(0xFF1D9E75),
-            colorText: Colors.white);
+        Get.snackbar(
+          'Succès', 'Rôle mis à jour',
+          backgroundColor: const Color(0xFF1D9E75),
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM,
+          margin: const EdgeInsets.all(16),
+          borderRadius: 8,
+        );
       }
     } catch (e) {
-      Get.snackbar('Erreur', 'Impossible de modifier le rôle',
-          backgroundColor: Colors.redAccent,
-          colorText: Colors.white);
+      Get.snackbar(
+        'Erreur', 'Impossible de modifier le rôle',
+        backgroundColor: Colors.redAccent,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+        margin: const EdgeInsets.all(16),
+        borderRadius: 8,
+      );
     }
   }
 
