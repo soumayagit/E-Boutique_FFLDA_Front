@@ -64,20 +64,16 @@ class ProfileView extends StatelessWidget {
       child: Row(
         children: [
           GestureDetector(
-            onTap: () => Get.back(),
-            child: const Icon(Icons.arrow_back,
-                color: Colors.white, size: 22),
+          onTap: () => Get.offAllNamed('/home'),
+            child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
           ),
           const Expanded(
-            child: Text(
-              'Mon profil',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            child: Text('Mon profil',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600)),
           ),
           const SizedBox(width: 22),
         ],
@@ -89,8 +85,7 @@ class ProfileView extends StatelessWidget {
     return Column(
       children: [
         Container(
-          width: 72,
-          height: 72,
+          width: 72, height: 72,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: kBackground,
@@ -99,37 +94,27 @@ class ProfileView extends StatelessWidget {
           child: Center(
             child: Text(
               ctrl.user.value != null
-                  ? '${ctrl.user.value!.firstName.isNotEmpty ? ctrl.user.value!.firstName[0] : ''}${ctrl.user.value!.lastName.isNotEmpty ? ctrl.user.value!.lastName[0] : ''}'
-                      .toUpperCase()
+                  ? '${ctrl.user.value!.firstName.isNotEmpty ? ctrl.user.value!.firstName[0] : ''}${ctrl.user.value!.lastName.isNotEmpty ? ctrl.user.value!.lastName[0] : ''}'.toUpperCase()
                   : '?',
               style: const TextStyle(
-                color: kNavy,
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-              ),
+                  color: kNavy, fontSize: 24, fontWeight: FontWeight.w700),
             ),
           ),
         ),
         const SizedBox(height: 10),
         Text(
           ctrl.user.value != null
-              ? '${ctrl.user.value!.firstName} ${ctrl.user.value!.lastName}'
-                  .trim()
+              ? '${ctrl.user.value!.firstName} ${ctrl.user.value!.lastName}'.trim()
               : 'Mon compte',
           style: const TextStyle(
-            color: kNavy,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-          ),
+              color: kNavy, fontSize: 16, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 3),
-        Text('Membre FFLDA',
-            style: TextStyle(color: kMuted, fontSize: 12)),
+        Text('Membre FFLDA', style: TextStyle(color: kMuted, fontSize: 12)),
       ],
     );
   }
 
-  // ── helpers couleurs rôle ────────────────────────────────────────────────
   Color _roleBg(String role) {
     switch (role) {
       case 'ADMIN':
@@ -162,20 +147,17 @@ class ProfileView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Titre + badge rôle sur la même ligne
           Obx(() {
             final role = ctrl.user.value?.role ?? '';
             return Row(
               children: [
                 const Icon(Icons.info_outline, color: kRed, size: 16),
                 const SizedBox(width: 6),
-                const Text(
-                  'Informations',
-                  style: TextStyle(
-                      color: kNavy,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700),
-                ),
+                const Text('Informations',
+                    style: TextStyle(
+                        color: kNavy,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700)),
                 const Spacer(),
                 if (role.isNotEmpty)
                   Container(
@@ -185,89 +167,119 @@ class ProfileView extends StatelessWidget {
                       color: _roleBg(role),
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: Text(
-                      role,
-                      style: TextStyle(
-                        color: _roleText(role),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    child: Text(role,
+                        style: TextStyle(
+                            color: _roleText(role),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700)),
                   ),
               ],
             );
           }),
           const SizedBox(height: 14),
-          _buildInfoRow(
-            Icons.email_outlined,
-            'Email',
-            ctrl.user.value?.email ?? '—',
-          ),
+          _buildInfoRow(Icons.email_outlined, 'Email',
+              ctrl.user.value?.email ?? '—'),
           const Divider(height: 20, thickness: 0.5),
-          _buildInfoRow(
-            Icons.phone_outlined,
-            'Téléphone',
-            ctrl.user.value?.phone?.isEmpty ?? true
-                ? 'Non renseigné'
-                : ctrl.user.value!.phone!,
-          ),
+          _buildInfoRow(Icons.phone_outlined, 'Téléphone',
+              ctrl.user.value?.phone?.isEmpty ?? true
+                  ? 'Non renseigné'
+                  : ctrl.user.value!.phone!),
 
-          // Bouton admin
+          // ── SECTION ADMIN ──────────────────────────────────────────
           Obx(() {
             final role = ctrl.user.value?.role ?? '';
-            if (role != 'ADMIN' && role != 'SUPER_ADMIN') {
+            if (role != 'ADMIN' && role != 'SUPER_ADMIN' && role != 'MANAGER') {
               return const SizedBox();
             }
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Divider(height: 20, thickness: 0.5),
-                GestureDetector(
-                  onTap: () => Get.toNamed('/admin/roles'),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F0FE),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.admin_panel_settings_outlined,
-                          color: Color(0xFF1565C0),
-                          size: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Gestion des rôles',
-                              style: TextStyle(
-                                color: kNavy,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              'Gérer les accès utilisateurs',
-                              style: TextStyle(
-                                  color: kMuted, fontSize: 11),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.arrow_forward_ios,
-                          color: kMuted, size: 14),
-                    ],
-                  ),
+                const Divider(height: 24, thickness: 0.5),
+                const Row(
+                  children: [
+                    Icon(Icons.admin_panel_settings_outlined,
+                        color: kRed, size: 16),
+                    SizedBox(width: 6),
+                    Text('Administration',
+                        style: TextStyle(
+                            color: kNavy,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisSpacing: 10,
+                  mainAxisSpacing: 10,
+                  childAspectRatio: 3.5,
+                  children: [
+                    _buildAdminBtn(
+                      Icons.add_circle_outline,
+                      'Ajouter un produit',
+                      kRed,
+                      const Color(0xFFFDE8E8),
+                      () => Get.toNamed('/admin/products/add'),
+                    ),
+                    _buildAdminBtn(
+                      Icons.shopping_bag_outlined,
+                      'Gérer les produits',
+                      kNavy,
+                      const Color(0xFFEEF1F8),
+                      () => Get.toNamed('/admin/products'),
+                    ),
+                    _buildAdminBtn(
+                      Icons.category_outlined,
+                      'Gérer catégories',
+                      const Color(0xFF1D9E75),
+                      const Color(0xFFE8F5ED),
+                      () => Get.toNamed('/admin/categories/add'),
+                    ),
+                    _buildAdminBtn(
+                      Icons.admin_panel_settings_outlined,
+                      'Gestion des rôles',
+                      const Color(0xFF185FA5),
+                      const Color(0xFFE8F3FD),
+                      () => Get.toNamed('/admin/roles'),
+                    ),
+                  ],
                 ),
               ],
             );
           }),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAdminBtn(
+      IconData icon, String label, Color color, Color bg, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withOpacity(0.2)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 16),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(label,
+                  style: TextStyle(
+                      color: color,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -279,9 +291,7 @@ class ProfileView extends StatelessWidget {
         const SizedBox(width: 6),
         Text(title,
             style: const TextStyle(
-                color: kNavy,
-                fontSize: 13,
-                fontWeight: FontWeight.w700)),
+                color: kNavy, fontSize: 13, fontWeight: FontWeight.w700)),
       ],
     );
   }
@@ -319,14 +329,13 @@ class ProfileView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCardTitle(
-              Icons.edit_outlined, 'Modifier mes informations'),
+          _buildCardTitle(Icons.edit_outlined, 'Modifier mes informations'),
           const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
-                child: _buildField(
-                    'Prénom', Icons.person_outline, ctrl.firstNameCtrl),
+                child: _buildField('Prénom', Icons.person_outline,
+                    ctrl.firstNameCtrl),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -342,32 +351,25 @@ class ProfileView extends StatelessWidget {
                 width: double.infinity,
                 height: 48,
                 child: ElevatedButton(
-                  onPressed: ctrl.isLoading.value
-                      ? null
-                      : ctrl.updateProfile,
+                  onPressed:
+                      ctrl.isLoading.value ? null : ctrl.updateProfile,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: kRed,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                        borderRadius: BorderRadius.circular(10)),
                   ),
                   child: ctrl.isLoading.value
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
+                          width: 20, height: 20,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Text(
-                          'METTRE À JOUR',
+                              strokeWidth: 2, color: Colors.white))
+                      : const Text('METTRE À JOUR',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.5)),
                 ),
               )),
         ],
@@ -387,8 +389,7 @@ class ProfileView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCardTitle(
-              Icons.lock_outline, 'Changer mon mot de passe'),
+          _buildCardTitle(Icons.lock_outline, 'Changer mon mot de passe'),
           const SizedBox(height: 16),
           _buildPasswordField('Mot de passe actuel',
               ctrl.currentPasswordCtrl, ctrl.obscureCurrent),
@@ -410,25 +411,19 @@ class ProfileView extends StatelessWidget {
                     backgroundColor: kNavy,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                        borderRadius: BorderRadius.circular(10)),
                   ),
                   child: ctrl.isLoadingPassword.value
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
+                          width: 20, height: 20,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
-                        )
-                      : const Text(
-                          'CHANGER LE MOT DE PASSE',
+                              strokeWidth: 2, color: Colors.white))
+                      : const Text('CHANGER LE MOT DE PASSE',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1,
-                          ),
-                        ),
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1)),
                 ),
               )),
         ],
@@ -461,9 +456,7 @@ class ProfileView extends StatelessWidget {
                 child: TextField(
                   controller: controller,
                   style: const TextStyle(color: kNavy, fontSize: 13),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                  ),
+                  decoration: const InputDecoration(border: InputBorder.none),
                 ),
               ),
             ],
@@ -511,8 +504,7 @@ class ProfileView extends StatelessWidget {
                       obscure.value
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined,
-                      color: kMuted,
-                      size: 18,
+                      color: kMuted, size: 18,
                     ),
                     onPressed: () => obscure.value = !obscure.value,
                   ),

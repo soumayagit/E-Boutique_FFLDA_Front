@@ -10,6 +10,12 @@ import '../modules/home/views/home_view.dart';
 import '../modules/home/bindings/home_binding.dart';
 import '../modules/catalog/views/catalog_page.dart';
 import '../modules/catalog/bindings/catalog_binding.dart';
+import '../modules/catalog/views/products_page.dart';
+import '../modules/catalog/bindings/product_binding.dart';
+import '../modules/catalog/views/add_product_page.dart';
+import '../modules/catalog/bindings/add_product_binding.dart';
+import '../modules/catalog/views/add_category_page.dart';
+import '../modules/catalog/bindings/add_category_binding.dart';
 
 abstract class AppPages {
   static const initial = '/login';
@@ -49,5 +55,21 @@ abstract class AppPages {
       page: () => const CatalogPage(),
       binding: CatalogBinding(),
     ),
+    GetPage(
+      name: '/products',
+      page: () => const ProductsPage(),
+      binding: ProductBinding(),
+    ),
+    GetPage(
+  name: '/admin/products/add',
+  page: () => const AddProductPage(),
+  binding: AddProductBinding(),
+),
+GetPage(
+  name: '/admin/categories/add',
+  page: () => const AddCategoryPage(),
+  binding: AddCategoryBinding(),
+),
   ];
+  
 }
