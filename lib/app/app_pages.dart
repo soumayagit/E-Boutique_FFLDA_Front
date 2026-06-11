@@ -70,6 +70,7 @@ GetPage(
   page: () => const AddCategoryPage(),
   binding: AddCategoryBinding(),
 ),
+
   ];
   
 }

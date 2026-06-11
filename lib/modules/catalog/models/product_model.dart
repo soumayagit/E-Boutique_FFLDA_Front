@@ -8,6 +8,8 @@ class ProductModel {
   final bool isActive;
   final String categoryId;
   final DateTime createdAt;
+  final double averageRating;
+  final int reviewCount;
 
   ProductModel({
     required this.id,
@@ -19,6 +21,8 @@ class ProductModel {
     required this.isActive,
     required this.categoryId,
     required this.createdAt,
+    this.averageRating = 0.0,
+    this.reviewCount = 0,
   });
 
   factory ProductModel.fromJson(Map<String, dynamic> json) => ProductModel(
@@ -31,5 +35,11 @@ class ProductModel {
         isActive: json['isActive'],
         categoryId: json['categoryId'],
         createdAt: DateTime.parse(json['createdAt']),
+        averageRating: json['averageRating'] != null
+            ? double.parse(json['averageRating'].toString())
+            : 0.0,
+        reviewCount: json['reviewCount'] != null
+            ? int.parse(json['reviewCount'].toString())
+            : 0,
       );
 }

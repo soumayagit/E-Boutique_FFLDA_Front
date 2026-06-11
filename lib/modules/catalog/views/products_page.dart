@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../controllers/product_controller.dart';
 import '../models/product_model.dart';
+import 'product_detail_page.dart'; // <-- adapte le chemin selon où tu as placé ce fichier
 
 class ProductsPage extends StatelessWidget {
   const ProductsPage({Key? key}) : super(key: key);
@@ -22,7 +23,7 @@ class ProductsPage extends StatelessWidget {
           children: [
             _buildAppBar(controller),
             _buildSearchBar(controller),
-           _buildFilters(controller),
+            _buildFilters(controller),
             Expanded(
               child: Obx(() {
                 if (controller.isLoading.value) {
@@ -83,7 +84,7 @@ class ProductsPage extends StatelessWidget {
                             crossAxisCount: crossAxisCount,
                             crossAxisSpacing: 12,
                             mainAxisSpacing: 12,
-                            childAspectRatio: 0.75,
+                            childAspectRatio: 0.72,
                           ),
                           itemCount: controller.filteredProducts.length,
                           itemBuilder: (context, index) =>
@@ -166,51 +167,76 @@ class ProductsPage extends StatelessWidget {
     );
   }
 
-Widget _buildFilters(ProductController controller) {
-  final filters = ['Tous', 'Prix croissant', 'Nouveautés', 'En stock'];
-  return SizedBox(
-    height: 48,
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      children: filters.map((f) {
-        return Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: Obx(() {
-            final isActive = controller.activeFilter.value == f;
-            return GestureDetector(
-              onTap: () => controller.setFilter(f),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 6),
-                decoration: BoxDecoration(
-                  color: isActive ? primaryDark : Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: isActive ? primaryDark : const Color(0xFFE0E0E0),
+  Widget _buildFilters(ProductController controller) {
+    final filters = ['Tous', 'Prix croissant', 'Nouveautés', 'En stock'];
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        children: filters.map((f) {
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Obx(() {
+              final isActive = controller.activeFilter.value == f;
+              return GestureDetector(
+                onTap: () => controller.setFilter(f),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isActive ? primaryDark : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color:
+                          isActive ? primaryDark : const Color(0xFFE0E0E0),
+                    ),
                   ),
-                ),
-                child: Center(
-                  child: Text(
-                    f,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: isActive ? Colors.white : primaryDark,
+                  child: Center(
+                    child: Text(
+                      f,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: isActive ? Colors.white : primaryDark,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          }),
-        );
-      }).toList(),
-    ),
-  );
-}
+              );
+            }),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  /// Affiche 5 étoiles (pleines / demi / vides) selon la note moyenne.
+  Widget _buildStars(double rating, {double size = 13}) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(5, (i) {
+        IconData icon;
+        if (rating >= i + 1) {
+          icon = Icons.star;
+        } else if (rating > i) {
+          icon = Icons.star_half;
+        } else {
+          icon = Icons.star_border;
+        }
+        return Icon(icon, color: Colors.amber, size: size);
+      }),
+    );
+  }
+
   Widget _buildProductCard(ProductModel product) {
+    // Utilise les champs averageRating / reviewCount du modèle.
+    // Si ton ProductModel ne les a pas encore, ajoute-les (voir snippet fourni).
+    final double rating = product.averageRating;
+    final int reviewCount = product.reviewCount;
+
     return GestureDetector(
-      onTap: () {},
+      onTap: () => Get.to(() => ProductDetailPage(product: product)),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -300,6 +326,20 @@ Widget _buildFilters(ProductController controller) {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            // ── Étoiles + nombre d'avis ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+              child: Row(
+                children: [
+                  _buildStars(rating),
+                  const SizedBox(width: 4),
+                  Text(
+                    '($reviewCount)',
+                    style: const TextStyle(fontSize: 10, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
             const Spacer(),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -314,23 +354,29 @@ Widget _buildFilters(ProductController controller) {
                       color: primaryRed,
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: primaryDark,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.add, color: Colors.white, size: 12),
-                        SizedBox(width: 4),
-                        Text('Ajouter',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600)),
-                      ],
+                  GestureDetector(
+                    onTap: () {
+                      // empêche la propagation vers la carte (navigation)
+                      // et déclenche l'ajout au panier
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: primaryDark,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.add, color: Colors.white, size: 12),
+                          SizedBox(width: 4),
+                          Text('Ajouter',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600)),
+                        ],
+                      ),
                     ),
                   ),
                 ],
