@@ -9,6 +9,8 @@ import '../../catalog/models/product_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import '../../cart/controllers/cart_controller.dart';
+
 class HomeView extends StatelessWidget {
   const HomeView({super.key});
 
@@ -577,31 +579,30 @@ Widget _buildNouveautesSection(bool isMobile) {
     );
   }
 
-  Widget _buildBottomNav() {
-    return Container(
-      decoration: const BoxDecoration(
-        color: kNavy,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
-        ),
+Widget _buildBottomNav() {
+  return Container(
+    decoration: const BoxDecoration(
+      color: kNavy,
+      borderRadius: BorderRadius.only(
+        topLeft: Radius.circular(20),
+        topRight: Radius.circular(20),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _buildNavItem(Icons.home, 'Accueil', true, () {}),
-          _buildNavItem(Icons.category_outlined, 'Catalogue', false,
-              () => Get.toNamed('/catalogue')),
-          _buildNavItem(Icons.shopping_cart_outlined, 'Panier', false, () {}),
-          _buildNavItem(Icons.favorite_outline, 'Favoris', false, () {}),
-          _buildNavItem(Icons.person_outline, 'Profil', false,
-              () => Get.toNamed('/profile')),
-        ],
-      ),
-    );
-  }
-
+    ),
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceAround,
+      children: [
+        _buildNavItem(Icons.home, 'Accueil', true, () {}),
+        _buildNavItem(Icons.category_outlined, 'Catalogue', false,
+            () => Get.toNamed('/catalogue')),
+        _buildNavItemCart(), // ← remplace l'ancien bouton panier
+        _buildNavItem(Icons.favorite_outline, 'Favoris', false, () {}),
+        _buildNavItem(Icons.person_outline, 'Profil', false,
+            () => Get.toNamed('/profile')),
+      ],
+    ),
+  );
+}
   Widget _buildNavItem(
       IconData icon, String label, bool active, VoidCallback onTap) {
     return GestureDetector(
@@ -618,6 +619,50 @@ Widget _buildNouveautesSection(bool isMobile) {
       ),
     );
   }
+ Widget _buildNavItemCart() {
+  return GestureDetector(
+    onTap: () => Get.toNamed('/cart'),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Icon(Icons.shopping_cart_outlined,
+                color: Colors.white, size: 22),
+            // Badge uniquement si CartController disponible
+            if (Get.isRegistered<CartController>())
+              Obx(() {
+                final count = Get.find<CartController>().itemCount;
+                if (count == 0) return const SizedBox();
+                return Positioned(
+                  right: -8, top: -6,
+                  child: Container(
+                    width: 16, height: 16,
+                    decoration: const BoxDecoration(
+                      color: kRed,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      count > 9 ? '9+' : '$count',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                );
+              }),
+          ],
+        ),
+        const SizedBox(height: 3),
+        const Text('Panier',
+            style: TextStyle(color: Colors.white, fontSize: 10)),
+      ],
+    ),
+  );
+}
 }
 
 // ── BANNER CAROUSEL ──────────────────────────────────────────────────────────

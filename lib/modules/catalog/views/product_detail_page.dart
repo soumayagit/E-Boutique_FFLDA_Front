@@ -3,15 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import '../models/review_model.dart'; // <-- adapte le chemin selon ton arborescence
-import 'zoomable_image.dart'; // <-- adapte le chemin selon ton arborescence
+import '../models/review_model.dart';
+import '../models/product_model.dart';
+import 'zoomable_image.dart';
+import '../../cart/views/cart_page.dart';
+import '../../cart/controllers/cart_controller.dart';
+
 
 const String kApiBaseUrl = 'http://localhost:3000/api/v1';
 
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({Key? key, required this.product}) : super(key: key);
-
-  /// Doit exposer: id (String), name (String), price (double), imageUrl (String?)
   final dynamic product;
 
   @override
@@ -20,20 +22,26 @@ class ProductDetailPage extends StatefulWidget {
 
 class _ProductDetailPageState extends State<ProductDetailPage> {
   static const Color primaryDark = Color(0xFF0D1B3E);
-  static const Color primaryRed = Color(0xFFE30613);
-  static const Color amber = Color(0xFFBA7517);
+  static const Color primaryRed  = Color(0xFFE30613);
+  static const Color amber       = Color(0xFFBA7517);
 
   List<ReviewModel> _reviews = [];
   double _averageRating = 0;
-  int _reviewCount = 0;
-  bool _isLoading = true;
+  int    _reviewCount   = 0;
+  bool   _isLoading     = true;
   String? _error;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadReviews();
+  String? _selectedSize;
+  int     _quantity = 1;
+
+@override
+void initState() {
+  super.initState();
+  if (!Get.isRegistered<CartController>()) {
+    Get.put(CartController());
   }
+  _loadReviews();
+}
 
   Future<String?> _getToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -41,69 +49,41 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   Future<void> _loadReviews() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
+    setState(() { _isLoading = true; _error = null; });
     try {
       final productId = widget.product.id;
+      final reviewsResponse = await http.get(Uri.parse('$kApiBaseUrl/products/$productId/reviews'));
+      final statsResponse   = await http.get(Uri.parse('$kApiBaseUrl/products/$productId/reviews/stats'));
 
-      final reviewsResponse = await http.get(
-        Uri.parse('$kApiBaseUrl/products/$productId/reviews'),
-      );
-      final statsResponse = await http.get(
-        Uri.parse('$kApiBaseUrl/products/$productId/reviews/stats'),
-      );
-
-      if (reviewsResponse.statusCode == 200 &&
-          statsResponse.statusCode == 200) {
-        final List<dynamic> reviewsJson = jsonDecode(reviewsResponse.body);
-        final Map<String, dynamic> statsJson =
-            jsonDecode(statsResponse.body);
-
+      if (reviewsResponse.statusCode == 200 && statsResponse.statusCode == 200) {
+        final List<dynamic>        reviewsJson = jsonDecode(reviewsResponse.body);
+        final Map<String, dynamic> statsJson   = jsonDecode(statsResponse.body);
         setState(() {
-          _reviews =
-              reviewsJson.map((json) => ReviewModel.fromJson(json)).toList();
-          _averageRating =
-              double.tryParse(statsJson['averageRating'].toString()) ?? 0;
-          _reviewCount = statsJson['reviewCount'] ?? 0;
-          _isLoading = false;
+          _reviews       = reviewsJson.map((j) => ReviewModel.fromJson(j)).toList();
+          _averageRating = double.tryParse(statsJson['averageRating'].toString()) ?? 0;
+          _reviewCount   = statsJson['reviewCount'] ?? 0;
+          _isLoading     = false;
         });
       } else {
-        setState(() {
-          _error = 'Impossible de charger les avis.';
-          _isLoading = false;
-        });
+        setState(() { _error = 'Impossible de charger les avis.'; _isLoading = false; });
       }
     } catch (e) {
-      setState(() {
-        _error = 'Erreur de connexion au serveur.';
-        _isLoading = false;
-      });
+      setState(() { _error = 'Erreur de connexion au serveur.'; _isLoading = false; });
     }
   }
 
   Future<void> _submitReview(double rating, String comment) async {
     final token = await _getToken();
     if (token == null) {
-      Get.snackbar('Connexion requise',
-          'Vous devez être connecté pour laisser un avis.');
+      Get.snackbar('Connexion requise', 'Vous devez être connecté pour laisser un avis.');
       return;
     }
-
-    final productId = widget.product.id;
-
     try {
       final response = await http.post(
-        Uri.parse('$kApiBaseUrl/products/$productId/reviews'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
+        Uri.parse('$kApiBaseUrl/products/${widget.product.id}/reviews'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
         body: jsonEncode({'rating': rating, 'comment': comment}),
       );
-
       if (response.statusCode == 200 || response.statusCode == 201) {
         await _loadReviews();
       } else {
@@ -114,12 +94,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     }
   }
 
-  // Calcule le nombre d'avis par note (1 à 5) pour les barres de distribution
   Map<int, int> get _ratingDistribution {
     final dist = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
     for (final review in _reviews) {
-      final rounded = review.rating.round().clamp(1, 5);
-      dist[rounded] = (dist[rounded] ?? 0) + 1;
+      final r = review.rating.round().clamp(1, 5);
+      dist[r] = (dist[r] ?? 0) + 1;
     }
     return dist;
   }
@@ -127,147 +106,161 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   void _showAddReviewSheet() {
     double selectedRating = 0;
     final commentController = TextEditingController();
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                  20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Laisser un avis',
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: primaryDark),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: List.generate(5, (i) {
-                      final filled = i < selectedRating;
-                      return GestureDetector(
-                        onTap: () =>
-                            setSheetState(() => selectedRating = i + 1),
-                        child: Icon(
-                          filled ? Icons.star : Icons.star_border,
-                          color: Colors.amber,
-                          size: 32,
-                        ),
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: commentController,
-                    maxLines: 3,
-                    decoration: InputDecoration(
-                      hintText: 'Votre commentaire...',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Laisser un avis',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: primaryDark)),
+              const SizedBox(height: 12),
+              Row(
+                children: List.generate(
+                  5,
+                  (i) => GestureDetector(
+                    onTap: () => setSheetState(() => selectedRating = i + 1),
+                    child: Icon(
+                      i < selectedRating ? Icons.star : Icons.star_border,
+                      color: Colors.amber,
+                      size: 32,
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryRed,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      onPressed: selectedRating == 0
-                          ? null
-                          : () {
-                              Navigator.pop(context);
-                              _submitReview(
-                                selectedRating,
-                                commentController.text.trim(),
-                              );
-                            },
-                      child: const Text(
-                        'Publier',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            );
-          },
-        );
-      },
+              const SizedBox(height: 12),
+              TextField(
+                controller: commentController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText: 'Votre commentaire...',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryRed,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: selectedRating == 0
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          _submitReview(
+                              selectedRating, commentController.text.trim());
+                        },
+                  child: const Text('Publier',
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildAppBar() {
-    return Container(
-      color: primaryDark,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Get.back(),
-            child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Text(
-              'Détail produit',
+Widget _buildAppBar() {
+  return Container(
+    color: primaryDark,
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+    child: Row(
+      children: [
+        GestureDetector(
+          onTap: () => Get.back(),
+          child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+        ),
+        const SizedBox(width: 14),
+        const Expanded(
+          child: Text('Détail produit',
               style: TextStyle(
                   color: Colors.white,
                   fontSize: 17,
+                  fontWeight: FontWeight.w700)),
+        ),
+        // ← Bouton panier
+       GestureDetector(
+  onTap: () => Get.toNamed('/cart'),
+  child: Stack(
+    clipBehavior: Clip.none,
+    children: [
+      const Icon(Icons.shopping_cart_outlined,
+          color: Colors.white, size: 26),
+      Obx(() {
+        final count = Get.isRegistered<CartController>()
+            ? Get.find<CartController>().itemCount
+            : 0;
+        if (count == 0) return const SizedBox();
+        return Positioned(
+          right: -6,
+          top: -6,
+          child: Container(
+            width: 16,
+            height: 16,
+            decoration: const BoxDecoration(
+              color: primaryRed,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '$count',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
                   fontWeight: FontWeight.w700),
             ),
           ),
-        ],
-      ),
-    );
-  }
+        );
+      }),
+    ],
+  ),
+),
+      ],
+    ),
+  );
+}
 
   Widget _buildStars(double rating, {double size = 18, Color? color}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: List.generate(5, (i) {
         IconData icon;
-        if (rating >= i + 1) {
-          icon = Icons.star;
-        } else if (rating > i) {
-          icon = Icons.star_half;
-        } else {
-          icon = Icons.star_border;
-        }
+        if (rating >= i + 1)   icon = Icons.star;
+        else if (rating > i)   icon = Icons.star_half;
+        else                   icon = Icons.star_border;
         return Icon(icon, color: color ?? amber, size: size);
       }),
     );
   }
 
   String _formatDate(DateTime date) {
-    final now = DateTime.now();
-    final diff = now.difference(date).inDays;
+    final diff = DateTime.now().difference(date).inDays;
     if (diff == 0) return "Aujourd'hui";
     if (diff == 1) return 'Hier';
     if (diff < 30) return 'Il y a $diff j';
     return '${date.day}/${date.month}/${date.year}';
   }
 
-  // ── Galerie image + miniatures ──
   Widget _buildGallery(double height) {
     final imageUrl = widget.product.imageUrl as String?;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -287,8 +280,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         ),
         const SizedBox(height: 10),
         Row(
-          children: List.generate(4, (i) {
-            return Expanded(
+          children: List.generate(
+            4,
+            (i) => Expanded(
               child: Container(
                 margin: EdgeInsets.only(right: i < 3 ? 8 : 0),
                 height: 60,
@@ -302,94 +296,250 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 child: i == 0 && imageUrl != null
                     ? ClipRRect(
                         borderRadius: BorderRadius.circular(6),
-                        child: Image.network(imageUrl, fit: BoxFit.cover),
-                      )
+                        child: Image.network(imageUrl, fit: BoxFit.cover))
                     : Icon(Icons.photo_outlined,
                         color: Colors.grey[400], size: 22),
               ),
-            );
-          }),
+            ),
+          ),
         ),
       ],
     );
   }
 
-  // ── Infos produit (titre, note, prix, boutons, livraison) ──
-  Widget _buildProductInfo() {
-    final product = widget.product;
+  // ── Sélecteur de taille ──
+  Widget _buildSizeSelector(List<ProductVariant> variants) {
+    if (variants.isEmpty) return const SizedBox();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          product.name,
-          style: const TextStyle(
-              fontSize: 22, fontWeight: FontWeight.w700, color: primaryDark),
+        Row(
+          children: [
+            const Text('Taille',
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: primaryDark)),
+            if (_selectedSize != null) ...[
+              const SizedBox(width: 8),
+              Text('— $_selectedSize',
+                  style: const TextStyle(fontSize: 14, color: Colors.grey)),
+            ],
+          ],
         ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: variants.map((v) {
+            final isSelected   = _selectedSize == v.size;
+            final isOutOfStock = v.stock <= 0;
+            return GestureDetector(
+              onTap: isOutOfStock
+                  ? null
+                  : () => setState(() => _selectedSize = v.size),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 16, vertical: 9),
+                decoration: BoxDecoration(
+                  color: isSelected ? primaryDark : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isSelected
+                        ? primaryDark
+                        : isOutOfStock
+                            ? const Color(0xFFE0E0E0)
+                            : const Color(0xFFCCCCCC),
+                    width: isSelected ? 2 : 1,
+                  ),
+                ),
+                child: Text(
+                  v.size,
+                  style: TextStyle(
+                    color: isOutOfStock
+                        ? Colors.grey[400]
+                        : isSelected
+                            ? Colors.white
+                            : primaryDark,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    decoration: isOutOfStock
+                        ? TextDecoration.lineThrough
+                        : null,
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        if (_selectedSize != null) ...[
+          const SizedBox(height: 6),
+          Builder(builder: (_) {
+            final v = variants.firstWhere((v) => v.size == _selectedSize);
+            return Text(
+              v.stock < 5
+                  ? 'Stock limité (${v.stock} restants)'
+                  : 'En stock',
+              style: TextStyle(
+                fontSize: 12,
+                color: v.stock < 5
+                    ? const Color(0xFFBA7517)
+                    : const Color(0xFF3B6D11),
+              ),
+            );
+          }),
+        ],
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  // ── Sélecteur de quantité ──
+  Widget _buildQuantitySelector() {
+    return Row(
+      children: [
+        const Text('Quantité',
+            style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: primaryDark)),
+        const Spacer(),
+        Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: const Color(0xFFE0E0E0)),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                onPressed: _quantity > 1
+                    ? () => setState(() => _quantity--)
+                    : null,
+                icon: const Icon(Icons.remove, size: 18),
+                color: primaryDark,
+              ),
+              SizedBox(
+                width: 36,
+                child: Text(
+                  '$_quantity',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: primaryDark),
+                ),
+              ),
+              IconButton(
+                onPressed: () => setState(() => _quantity++),
+                icon: const Icon(Icons.add, size: 18),
+                color: primaryDark,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProductInfo() {
+    final product  = widget.product;
+    final variants = (product is ProductModel)
+        ? product.variants
+        : <ProductVariant>[];
+    final hasVariants = variants.isNotEmpty;
+    final canAddToCart = product.stock > 0 &&
+        (!hasVariants || _selectedSize != null);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(product.name,
+            style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                color: primaryDark)),
         const SizedBox(height: 8),
         Row(
           children: [
             _buildStars(_averageRating, size: 17),
             const SizedBox(width: 8),
-            Text(
-              _averageRating.toStringAsFixed(1),
-              style: const TextStyle(fontSize: 14, color: Colors.grey),
-            ),
+            Text(_averageRating.toStringAsFixed(1),
+                style: const TextStyle(fontSize: 14, color: Colors.grey)),
             const SizedBox(width: 6),
             const Text('·', style: TextStyle(color: Colors.grey)),
             const SizedBox(width: 6),
-            Text(
-              '$_reviewCount avis',
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF185FA5),
-                decoration: TextDecoration.underline,
-              ),
-            ),
+            Text('$_reviewCount avis',
+                style: const TextStyle(
+                    fontSize: 14,
+                    color: Color(0xFF185FA5),
+                    decoration: TextDecoration.underline)),
           ],
         ),
         const SizedBox(height: 18),
-        Text(
-          '${product.price.toStringAsFixed(2)} €',
-          style: const TextStyle(
-              fontSize: 28, fontWeight: FontWeight.w800, color: primaryRed),
-        ),
+        Text('${product.price.toStringAsFixed(2)} €',
+            style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                color: primaryRed)),
         const SizedBox(height: 6),
-        Row(
-          children: const [
-            Icon(Icons.check_circle_outline,
-                color: Color(0xFF3B6D11), size: 16),
-            SizedBox(width: 4),
-            Text('En stock',
-                style: TextStyle(fontSize: 13, color: Color(0xFF3B6D11))),
-          ],
-        ),
+        _buildStockStatus(product.stock as int),
         const SizedBox(height: 24),
         if (product.description != null &&
             (product.description as String).isNotEmpty) ...[
-          Text(
-            product.description,
-            style: const TextStyle(
-                fontSize: 14, color: Colors.black87, height: 1.6),
-          ),
+          Text(product.description,
+              style: const TextStyle(
+                  fontSize: 14, color: Colors.black87, height: 1.6)),
           const SizedBox(height: 24),
         ],
+
+        // ── Taille ──
+        _buildSizeSelector(variants),
+
+        // ── Quantité ──
+        _buildQuantitySelector(),
+        const SizedBox(height: 16),
+
+        // ── Bouton Ajouter au panier ──
         Row(
           children: [
             Expanded(
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryDark,
+                  backgroundColor:
+                      canAddToCart ? primaryDark : Colors.grey[400],
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
-                onPressed: () {},
+               onPressed: canAddToCart ? () async {
+  final cartCtrl = Get.put(CartController());
+  
+  String? variantId;
+  if (_selectedSize != null) {
+    final variants = (product is ProductModel) 
+        ? product.variants 
+        : <ProductVariant>[];
+    final variant = variants.firstWhere((v) => v.size == _selectedSize);
+    variantId = variant.id;
+  }
+  
+  await cartCtrl.addItem(
+    product.id,
+    _quantity,
+    variantId: variantId,
+  );
+} : null,
                 icon: const Icon(Icons.add_shopping_cart,
                     color: Colors.white, size: 18),
-                label: const Text(
-                  'Ajouter au panier',
-                  style: TextStyle(
+                label: Text(
+                  product.stock <= 0
+                      ? 'Indisponible'
+                      : hasVariants && _selectedSize == null
+                          ? 'Choisir une taille'
+                          : 'Ajouter au panier',
+                  style: const TextStyle(
                       color: Colors.white, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -412,8 +562,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         const SizedBox(height: 16),
         Row(
           children: const [
-            Icon(Icons.local_shipping_outlined,
-                color: Colors.grey, size: 18),
+            Icon(Icons.local_shipping_outlined, color: Colors.grey, size: 18),
             SizedBox(width: 8),
             Text('Livraison 2-4 jours',
                 style: TextStyle(fontSize: 13, color: Colors.grey)),
@@ -428,38 +577,61 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     );
   }
 
-  // ── Distribution des notes (barres 5★ → 1★) ──
-  Widget _buildRatingDistribution() {
-    final dist = _ratingDistribution;
-    final total = _reviewCount > 0 ? _reviewCount : 1;
+  Widget _buildStockStatus(int stock) {
+    if (stock <= 0) {
+      return Row(children: const [
+        Icon(Icons.cancel_outlined, color: primaryRed, size: 16),
+        SizedBox(width: 4),
+        Text('Rupture de stock',
+            style: TextStyle(fontSize: 13, color: primaryRed)),
+      ]);
+    }
+    if (stock < 5) {
+      return Row(children: [
+        const Icon(Icons.error_outline, color: Color(0xFFBA7517), size: 16),
+        const SizedBox(width: 4),
+        Text('Stock limité ($stock restants)',
+            style:
+                const TextStyle(fontSize: 13, color: Color(0xFFBA7517))),
+      ]);
+    }
+    return Row(children: const [
+      Icon(Icons.check_circle_outline, color: Color(0xFF3B6D11), size: 16),
+      SizedBox(width: 4),
+      Text('En stock',
+          style: TextStyle(fontSize: 13, color: Color(0xFF3B6D11))),
+    ]);
+  }
 
+  Widget _buildRatingDistribution() {
+    final dist  = _ratingDistribution;
+    final total = _reviewCount > 0 ? _reviewCount : 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Avis clients',
-          style: TextStyle(
-              fontSize: 18, fontWeight: FontWeight.w700, color: primaryDark),
-        ),
+        const Text('Avis clients',
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: primaryDark)),
         const SizedBox(height: 16),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Text(
-              _averageRating.toStringAsFixed(1),
-              style: const TextStyle(
-                  fontSize: 40, fontWeight: FontWeight.w700, color: amber),
-            ),
+            Text(_averageRating.toStringAsFixed(1),
+                style: const TextStyle(
+                    fontSize: 40,
+                    fontWeight: FontWeight.w700,
+                    color: amber)),
             const SizedBox(width: 16),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildStars(_averageRating, size: 17),
                 const SizedBox(height: 4),
-                Text(
-                  'Basé sur $_reviewCount avis',
-                  style: const TextStyle(fontSize: 13, color: Colors.grey),
-                ),
+                Text('Basé sur $_reviewCount avis',
+                    style:
+                        const TextStyle(fontSize: 13, color: Colors.grey)),
               ],
             ),
           ],
@@ -473,7 +645,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 SizedBox(
                   width: 14,
                   child: Text('$star',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                      style: const TextStyle(
+                          fontSize: 12, color: Colors.grey)),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -483,8 +656,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       value: (dist[star] ?? 0) / total,
                       minHeight: 5,
                       backgroundColor: const Color(0xFFF0F2F5),
-                      valueColor:
-                          const AlwaysStoppedAnimation<Color>(Color(0xFFFAC775)),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFFFAC775)),
                     ),
                   ),
                 ),
@@ -494,7 +667,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   child: Text(
                     '${(((dist[star] ?? 0) / total) * 100).round()}%',
                     textAlign: TextAlign.right,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    style: const TextStyle(
+                        fontSize: 12, color: Colors.grey),
                   ),
                 ),
               ],
@@ -513,10 +687,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             ),
             icon: const Icon(Icons.rate_review_outlined,
                 color: Color(0xFF185FA5), size: 18),
-            label: const Text(
-              'Donner mon avis',
-              style: TextStyle(color: Color(0xFF185FA5), fontSize: 13),
-            ),
+            label: const Text('Donner mon avis',
+                style:
+                    TextStyle(color: Color(0xFF185FA5), fontSize: 13)),
           ),
         ),
       ],
@@ -533,7 +706,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             .join()
             .toUpperCase()
         : '?';
-
     return Container(
       key: ValueKey(review.id),
       margin: const EdgeInsets.only(bottom: 12),
@@ -549,13 +721,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           CircleAvatar(
             radius: 18,
             backgroundColor: const Color(0xFFE6F1FB),
-            child: Text(
-              initials,
-              style: const TextStyle(
-                  color: Color(0xFF185FA5),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700),
-            ),
+            child: Text(initials,
+                style: const TextStyle(
+                    color: Color(0xFF185FA5),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -565,29 +735,25 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      review.userName,
-                      style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: primaryDark),
-                    ),
-                    Text(
-                      _formatDate(review.date),
-                      style:
-                          const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
+                    Text(review.userName,
+                        style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: primaryDark)),
+                    Text(_formatDate(review.date),
+                        style: const TextStyle(
+                            fontSize: 12, color: Colors.grey)),
                   ],
                 ),
                 const SizedBox(height: 6),
                 _buildStars(review.rating, size: 14),
                 if (review.comment.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text(
-                    review.comment,
-                    style: const TextStyle(
-                        fontSize: 14, color: Colors.black87, height: 1.5),
-                  ),
+                  Text(review.comment,
+                      style: const TextStyle(
+                          fontSize: 14,
+                          color: Colors.black87,
+                          height: 1.5)),
                 ],
               ],
             ),
@@ -601,47 +767,39 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     if (_isLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
-        child: Center(child: CircularProgressIndicator(color: primaryRed)),
+        child: Center(
+            child: CircularProgressIndicator(color: primaryRed)),
       );
     }
-
     if (_error != null) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
-        child: Column(
-          children: [
-            Text(_error!, style: const TextStyle(color: Colors.grey)),
-            const SizedBox(height: 8),
-            TextButton(
+        child: Column(children: [
+          Text(_error!, style: const TextStyle(color: Colors.grey)),
+          const SizedBox(height: 8),
+          TextButton(
               onPressed: _loadReviews,
-              child:
-                  const Text('Réessayer', style: TextStyle(color: primaryRed)),
-            ),
-          ],
-        ),
+              child: const Text('Réessayer',
+                  style: TextStyle(color: primaryRed))),
+        ]),
       );
     }
-
     if (_reviews.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
         child: Center(
-          child: Text('Aucun avis pour le moment.',
-              style: TextStyle(color: Colors.grey)),
-        ),
+            child: Text('Aucun avis pour le moment.',
+                style: TextStyle(color: Colors.grey))),
       );
     }
-
     return Column(
-      children: _reviews.map((r) => _buildReviewCard(r)).toList(),
-    );
+        children: _reviews.map((r) => _buildReviewCard(r)).toList());
   }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width     = MediaQuery.of(context).size.width;
     final isDesktop = width >= 900;
-
     return Scaffold(
       backgroundColor: const Color(0xFFF0F2F5),
       body: SafeArea(
@@ -658,18 +816,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // ── Galerie + infos produit ──
                           if (isDesktop)
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: _buildGallery(380),
-                                ),
+                                Expanded(child: _buildGallery(380)),
                                 const SizedBox(width: 32),
-                                Expanded(
-                                  child: _buildProductInfo(),
-                                ),
+                                Expanded(child: _buildProductInfo()),
                               ],
                             )
                           else
@@ -681,18 +834,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                                 _buildProductInfo(),
                               ],
                             ),
-
                           const SizedBox(height: 32),
-
-                          // ── Section avis ──
                           if (isDesktop)
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 SizedBox(
-                                  width: 280,
-                                  child: _buildRatingDistribution(),
-                                ),
+                                    width: 280,
+                                    child: _buildRatingDistribution()),
                                 const SizedBox(width: 40),
                                 Expanded(child: _buildReviewsList()),
                               ],

@@ -82,7 +82,7 @@ class AddProductPage extends StatelessWidget {
             child: Text('Ajouter un produit',
                 style: TextStyle(
                     color: Colors.white,
-                    fontSize: 17,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700)),
           ),
         ],
