@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const String kCheckoutApiUrl = 'http://localhost:3000/api/v1';
 
+// ── Modèles ───────────────────────────────────────────────────────────────────
+
 class OrderModel {
   final String id;
   final String status;
@@ -62,6 +64,8 @@ class OrderItemModel {
       );
 }
 
+// ── Controller ────────────────────────────────────────────────────────────────
+
 class CheckoutController extends GetxController {
   final step      = 1.obs;
   final isLoading = false.obs;
@@ -75,6 +79,9 @@ class CheckoutController extends GetxController {
   final postalCodeCtrl = TextEditingController();
   final phoneCtrl      = TextEditingController();
   final notesCtrl      = TextEditingController();
+  final cardNumberCtrl = TextEditingController();
+  final expirationCtrl = TextEditingController();
+  final cvvCtrl        = TextEditingController();
 
   Future<String?> _getToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -90,13 +97,18 @@ class CheckoutController extends GetxController {
       error.value = 'Veuillez remplir tous les champs obligatoires';
       return false;
     }
-      if (phoneCtrl.text.trim().isNotEmpty) {
-    final phoneRegex = RegExp(r'^(\+33|0)[1-9](\d{8})$');
-    if (!phoneRegex.hasMatch(phoneCtrl.text.trim().replaceAll(' ', ''))) {
-      error.value = 'Numéro invalide (ex: +33612345678 ou 0612345678)';
+    final postalRegex = RegExp(r'^\d{5}$');
+    if (!postalRegex.hasMatch(postalCodeCtrl.text.trim())) {
+      error.value = 'Code postal invalide (5 chiffres)';
       return false;
     }
-  }
+    if (phoneCtrl.text.trim().isNotEmpty) {
+      final phoneRegex = RegExp(r'^(\+33|0)[1-9](\d{8})$');
+      if (!phoneRegex.hasMatch(phoneCtrl.text.trim().replaceAll(' ', ''))) {
+        error.value = 'Numéro invalide (ex: +33612345678 ou 0612345678)';
+        return false;
+      }
+    }
     error.value = '';
     return true;
   }
@@ -106,13 +118,19 @@ class CheckoutController extends GetxController {
   }
 
   void goBack() {
-    if (step.value > 1 && step.value < 3) {
-      step.value--;
-    } else {
-      Get.back();
-    }
+   if (step.value == 3) {
+    // Étape confirmation → retour à la boutique
+    Get.offAllNamed('/home');
+  } else if (step.value == 2) {
+    // Étape paiement → retour à l'adresse
+    step.value = 1;
+  } else {
+    // Étape adresse → retour à la page précédente
+    Get.back();
+  }
   }
 
+  // V1 : paiement simulé — pas de validation carte
   Future<void> placeOrder() async {
     isLoading.value = true;
     error.value     = '';
@@ -134,7 +152,6 @@ class CheckoutController extends GetxController {
           'notes':      notesCtrl.text.trim(),
         }),
       );
-
       if (response.statusCode == 200 || response.statusCode == 201) {
         order.value = OrderModel.fromJson(jsonDecode(response.body));
         step.value  = 3;
@@ -158,15 +175,41 @@ class CheckoutController extends GetxController {
     postalCodeCtrl.dispose();
     phoneCtrl.dispose();
     notesCtrl.dispose();
+    cardNumberCtrl.dispose();
+    expirationCtrl.dispose();
+    cvvCtrl.dispose();
     super.onClose();
   }
 }
 
-class CheckoutPage extends GetView<CheckoutController> {
+// ── Page ─────────────────────────────────────────────────────────────────────
+
+class CheckoutPage extends StatefulWidget {
   const CheckoutPage({super.key});
 
-  static const Color primaryDark = Color(0xFF0D1B3E);
-  static const Color primaryRed  = Color(0xFFE30613);
+  @override
+  State<CheckoutPage> createState() => _CheckoutPageState();
+}
+
+class _CheckoutPageState extends State<CheckoutPage> {
+  static const Color primaryDark  = Color(0xFF0D1B3E);
+  static const Color primaryRed   = Color(0xFFE30613);
+  static const Color primaryBlue  = Color(0xFF185FA5);
+  static const Color primaryAmber = Color(0xFFBA7517);
+
+  late final CheckoutController controller;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = Get.put(CheckoutController());
+  }
+
+  @override
+  void dispose() {
+    Get.delete<CheckoutController>(force: true);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -192,34 +235,29 @@ class CheckoutPage extends GetView<CheckoutController> {
     );
   }
 
-Widget _buildAppBar() {
-  return Container(
-    color: primaryDark,
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-    child: Row(
-      children: [
-        GestureDetector(
-          onTap: () {
-            if (controller.step.value > 1 && controller.step.value < 3) {
-              controller.step.value--;
-            } else {
-              Get.back();
-            }
-          },
-          child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
-        ),
-        const SizedBox(width: 14),
-        const Expanded(
-          child: Text('Finaliser la commande',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700)),
-        ),
-      ],
-    ),
-  );
-}
+  Widget _buildAppBar() {
+    return Container(
+      color: primaryDark,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: controller.goBack,
+            child: const Icon(Icons.arrow_back,
+                color: Colors.white, size: 22),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Text('Finaliser la commande',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildStepIndicator(int currentStep) {
     return Container(
@@ -238,9 +276,8 @@ Widget _buildAppBar() {
   }
 
   Widget _buildStepDot(int step, String label, int currentStep) {
-    final isActive   = currentStep == step;
-    final isDone     = currentStep > step;
-    final isInactive = currentStep < step;
+    final isActive = currentStep == step;
+    final isDone   = currentStep > step;
     return Column(
       children: [
         Container(
@@ -249,16 +286,14 @@ Widget _buildAppBar() {
             shape: BoxShape.circle,
             color: isDone
                 ? const Color(0xFF1D9E75)
-                : isActive
-                    ? primaryDark
-                    : const Color(0xFFF0F0F0),
+                : isActive ? primaryDark : const Color(0xFFF0F0F0),
           ),
           child: Center(
             child: isDone
                 ? const Icon(Icons.check, color: Colors.white, size: 16)
                 : Text('$step',
                     style: TextStyle(
-                        color: isInactive ? Colors.grey : Colors.white,
+                        color: isActive ? Colors.white : Colors.grey,
                         fontSize: 13,
                         fontWeight: FontWeight.w600)),
           ),
@@ -268,7 +303,8 @@ Widget _buildAppBar() {
             style: TextStyle(
                 fontSize: 11,
                 color: isActive ? primaryDark : Colors.grey,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal)),
+                fontWeight:
+                    isActive ? FontWeight.w600 : FontWeight.normal)),
       ],
     );
   }
@@ -278,327 +314,525 @@ Widget _buildAppBar() {
       child: Container(
         height: 2,
         margin: const EdgeInsets.only(bottom: 16),
-        color: active ? const Color(0xFF1D9E75) : const Color(0xFFE0E0E0),
+        color: active
+            ? const Color(0xFF1D9E75)
+            : const Color(0xFFE0E0E0),
       ),
     );
   }
+
+  // ── Étape 1 : Adresse ────────────────────────────────────────────────────
 
   Widget _buildAddressStep(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildSectionCard(
-            icon: Icons.location_on_outlined,
-            title: 'Adresse de livraison',
-            child: Column(
-              children: [
-                Row(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 700),
+          child: Column(
+            children: [
+              _buildSectionCard(
+                icon:  Icons.location_on_outlined,
+                title: 'Adresse de livraison',
+                child: Column(
                   children: [
-                    Expanded(child: _buildField('Prénom *', controller.firstNameCtrl, '')),
-                    const SizedBox(width: 12),
-                    Expanded(child: _buildField('Nom *', controller.lastNameCtrl, '')),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _buildField('Adresse *', controller.addressCtrl, ''),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 120,
-                      child: _buildField('Code postal *', controller.postalCodeCtrl, ''),
+                    Row(
+                      children: [
+                        Expanded(child: _buildField(
+                            'Prénom *', controller.firstNameCtrl, '')),
+                        const SizedBox(width: 12),
+                        Expanded(child: _buildField(
+                            'Nom *', controller.lastNameCtrl, '')),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(child: _buildField('Ville *', controller.cityCtrl, '')),
+                    const SizedBox(height: 12),
+                    _buildField('Adresse *', controller.addressCtrl,
+                        '' ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 130,
+                          child: _buildField('Code postal *',
+                              controller.postalCodeCtrl, ''),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: _buildField(
+                            'Ville *', controller.cityCtrl, '')),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildField('Téléphone', controller.phoneCtrl,
+                        '',
+                        keyboardType: TextInputType.phone),
+                    const SizedBox(height: 12),
+                    _buildField('Notes (optionnel)', controller.notesCtrl,
+                        'Laisser devant la porte...', maxLines: 2),
                   ],
                 ),
-                const SizedBox(height: 12),
-                _buildField('Téléphone', controller.phoneCtrl, '',
-                    keyboardType: TextInputType.phone),
-                const SizedBox(height: 12),
-                _buildField('Notes (optionnel)', controller.notesCtrl,
-                    '', maxLines: 2),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Obx(() => controller.error.value.isNotEmpty
-              ? Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(controller.error.value,
-                      style: const TextStyle(color: primaryRed, fontSize: 13)),
-                )
-              : const SizedBox()),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryDark,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
               ),
-              onPressed: controller.goToPayment,
-              icon: const Icon(Icons.arrow_forward, color: Colors.white, size: 18),
-              label: const Text('Continuer vers le paiement',
-                  style: TextStyle(
-                      color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
-            ),
+              const SizedBox(height: 12),
+              Obx(() => controller.error.value.isNotEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(controller.error.value,
+                          style: const TextStyle(
+                              color: primaryRed, fontSize: 13)),
+                    )
+                  : const SizedBox()),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryDark,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: controller.goToPayment,
+                  icon: const Icon(Icons.arrow_forward,
+                      color: Colors.white, size: 18),
+                  label: const Text('Continuer vers le paiement',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
+
+  // ── Étape 2 : Paiement ───────────────────────────────────────────────────
 
   Widget _buildPaymentStep(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          _buildSectionCard(
-            icon: Icons.credit_card_outlined,
-            title: 'Paiement sécurisé',
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0F7FF),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFF185FA5).withOpacity(0.3)),
-                  ),
-                  child: Row(
-                    children: const [
-                      Icon(Icons.info_outline, color: Color(0xFF185FA5), size: 18),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Paiement simulé — aucune transaction réelle.',
-                          style: TextStyle(fontSize: 13, color: Color(0xFF185FA5)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _buildField('Numéro de carte', TextEditingController(),
-                    '1234 5678 9012 3456'),
-                const SizedBox(height: 12),
-                Row(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 700),
+          child: Column(
+            children: [
+              _buildSectionCard(
+                icon:  Icons.credit_card_outlined,
+                title: 'Paiement sécurisé',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: _buildField('Expiration', TextEditingController(), 'MM/AA')),
-                    const SizedBox(width: 12),
-                    Expanded(child: _buildField('CVV', TextEditingController(), '123')),
+                    // ── Nom du titulaire ──
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8F9FA),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: const Color(0xFFE0E0E0)),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40, height: 40,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: primaryDark.withOpacity(0.1),
+                            ),
+                            child: const Icon(Icons.person_outline,
+                                color: primaryDark, size: 20),
+                          ),
+                          const SizedBox(width: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Titulaire de la carte',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey)),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${controller.firstNameCtrl.text.toUpperCase()} '
+                                '${controller.lastNameCtrl.text.toUpperCase()}',
+                                style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: primaryDark,
+                                    letterSpacing: 1),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // ── Bannière paiement simulé ──
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F7FF),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: primaryBlue.withOpacity(0.3)),
+                      ),
+                      child: Row(
+                        children: const [
+                          Icon(Icons.info_outline,
+                              color: primaryBlue, size: 18),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Paiement simulé — Phase de test V1.\n'
+                              'Aucune transaction réelle ne sera effectuée.',
+                              style: TextStyle(
+                                  fontSize: 13, color: primaryBlue),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // ── Champs carte optionnels ──
+                    _buildField('Numéro de carte (optionnel)',
+                        controller.cardNumberCtrl,
+                        '1234 5678 9012 3456'),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(child: _buildField(
+                            'Expiration (optionnel)',
+                            controller.expirationCtrl, 'MM/AA')),
+                        const SizedBox(width: 12),
+                        Expanded(child: _buildField(
+                            'CVV (optionnel)',
+                            controller.cvvCtrl, '123')),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // ── Note Stripe V2 ──
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF8E7),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: primaryAmber.withOpacity(0.3)),
+                      ),
+                      child: Row(
+                        children: const [
+                          Icon(Icons.construction_outlined,
+                              color: primaryAmber, size: 16),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Intégration paiement réel (Stripe) prévue en V2',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: primaryAmber),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          Obx(() => controller.error.value.isNotEmpty
-              ? Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(controller.error.value,
-                      style: const TextStyle(color: primaryRed, fontSize: 13)),
-                )
-              : const SizedBox()),
-          Obx(() => SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryRed,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
               ),
-              onPressed: controller.isLoading.value ? null : controller.placeOrder,
-              icon: controller.isLoading.value
-                  ? const SizedBox(
-                      width: 20, height: 20,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : const Icon(Icons.lock_outline, color: Colors.white, size: 18),
-              label: const Text('Confirmer la commande',
-                  style: TextStyle(
-                      color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
-            ),
-          )),
-        ],
+              const SizedBox(height: 12),
+              Obx(() => controller.error.value.isNotEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(controller.error.value,
+                          style: const TextStyle(
+                              color: primaryRed, fontSize: 13)),
+                    )
+                  : const SizedBox()),
+              Obx(() => SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryRed,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: controller.isLoading.value
+                      ? null
+                      : controller.placeOrder,
+                  icon: controller.isLoading.value
+                      ? const SizedBox(
+                          width: 20, height: 20,
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 2))
+                      : const Icon(Icons.lock_outline,
+                          color: Colors.white, size: 18),
+                  label: const Text('Confirmer la commande',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600)),
+                ),
+              )),
+            ],
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildConfirmationStep() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          const SizedBox(height: 24),
-          Container(
-            width: 72, height: 72,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: Color(0xFFE1F5EE),
-            ),
-            child: const Icon(Icons.check, color: Color(0xFF085041), size: 36),
-          ),
-          const SizedBox(height: 16),
-          const Text('Commande confirmée !',
-              style: TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w700, color: primaryDark)),
-          const SizedBox(height: 8),
-          Obx(() => Text(
-            'N° ${controller.order.value?.id.substring(0, 8).toUpperCase() ?? ''}',
-            style: const TextStyle(fontSize: 14, color: Colors.grey),
-          )),
-          const SizedBox(height: 4),
-          const Text('Un email de confirmation vous a été envoyé',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
-              textAlign: TextAlign.center),
-          const SizedBox(height: 24),
-          Obx(() {
-            final ord = controller.order.value;
-            if (ord == null) return const SizedBox();
-            return Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFF0F0F0)),
+  // ── Étape 3 : Confirmation ───────────────────────────────────────────────
+
+// ── Étape 3 : Confirmation ── remplace _buildConfirmationStep() dans checkout_page.dart
+
+Widget _buildConfirmationStep() {
+  return SingleChildScrollView(
+    padding: const EdgeInsets.all(16),
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 700),
+        child: Column(
+          children: [
+            const SizedBox(height: 24),
+
+            // Icône succès
+            Container(
+              width: 72, height: 72,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFFE1F5EE),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Récapitulatif',
-                      style: TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w700, color: primaryDark)),
-                  const SizedBox(height: 12),
-                  ...ord.items.map((item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
+              child: const Icon(Icons.check,
+                  color: Color(0xFF085041), size: 36),
+            ),
+            const SizedBox(height: 16),
+            const Text('Commande confirmée !',
+                style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: primaryDark)),
+            const SizedBox(height: 8),
+            Obx(() => Text(
+              'N° ${controller.order.value?.id.substring(0, 8).toUpperCase() ?? ''}',
+              style: const TextStyle(fontSize: 14, color: Colors.grey),
+            )),
+            const SizedBox(height: 4),
+            const Text(
+              'Un email de confirmation vous a été envoyé',
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+
+            // Récapitulatif
+            Obx(() {
+              final ord = controller.order.value;
+              if (ord == null) return const SizedBox();
+
+              final totalTVA = ord.total * 0.20 / 1.20;
+
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFF0F0F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Récapitulatif',
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: primaryDark)),
+                    const SizedBox(height: 14),
+
+                    // Articles
+                    ...ord.items.map((item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item.size != null
+                                  ? '${item.productName} (${item.size}) × ${item.quantity}'
+                                  : '${item.productName} × ${item.quantity}',
+                              style: const TextStyle(
+                                  fontSize: 14, color: Colors.grey),
+                            ),
+                          ),
+                          Text('${item.subtotal.toStringAsFixed(2)} €',
+                              style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: primaryDark)),
+                        ],
+                      ),
+                    )),
+
+                    const Divider(height: 20, thickness: 0.5),
+
+                    // Livraison
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Expanded(
-                          child: Text(
-                            item.size != null
-                                ? '${item.productName} (${item.size}) × ${item.quantity}'
-                                : '${item.productName} × ${item.quantity}',
-                            style: const TextStyle(fontSize: 13, color: Colors.grey),
-                          ),
-                        ),
-                        Text('${item.subtotal.toStringAsFixed(2)} €',
+                        const Text('Livraison',
+                            style: TextStyle(
+                                fontSize: 14, color: Colors.grey)),
+                        Text('${ord.shippingCost.toStringAsFixed(2)} €',
                             style: const TextStyle(
-                                fontSize: 13, fontWeight: FontWeight.w600, color: primaryDark)),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: primaryDark)),
                       ],
                     ),
-                  )),
-                  const Divider(height: 20, thickness: 0.5),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+
+                    const Divider(height: 20, thickness: 0.5),
+
+                    // Total TTC
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Total TTC',
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: primaryDark)),
+                        Text('${ord.total.toStringAsFixed(2)} €',
+                            style: const TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                color: primaryRed)),
+                      ],
+                    ),
+
+                    // TVA discrète
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        'dont TVA 20% : ${totalTVA.toStringAsFixed(2)} €',
+                        style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey,
+                            fontStyle: FontStyle.italic),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+
+            const SizedBox(height: 16),
+
+            // Livraison estimée
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8F9FA),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFF0F0F0)),
+              ),
+              child: Row(
+                children: const [
+                  Icon(Icons.local_shipping_outlined,
+                      color: primaryBlue, size: 20),
+                  SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Total',
+                      Text('Livraison estimée',
                           style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w700, color: primaryDark)),
-                      Text('${ord.total.toStringAsFixed(2)} €',
-                          style: const TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w800, color: primaryRed)),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: primaryDark)),
+                      Text('2 à 4 jours ouvrés · Colissimo',
+                          style: TextStyle(
+                              fontSize: 12, color: Colors.grey)),
                     ],
                   ),
                 ],
               ),
-            );
-          }),
-          const SizedBox(height: 16),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8F9FA),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFF0F0F0)),
             ),
-            child: Row(
-              children: const [
-                Icon(Icons.local_shipping_outlined, color: Color(0xFF185FA5), size: 20),
-                SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Livraison estimée',
-                        style: TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w600, color: primaryDark)),
-                    Text('2 à 4 jours ouvrés · Colissimo',
-                        style: TextStyle(fontSize: 12, color: Colors.grey)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryDark,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: () => Get.offAllNamed('/home'),
-              child: const Text('Retour à la boutique',
-                  style: TextStyle(
-                      color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
-            ),
-          ),
-          const SizedBox(height: 24),
-           // ← Nouveau bouton "Voir mes commandes"
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: primaryDark),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: () => Get.offAllNamed('/orders'),
-              icon: const Icon(Icons.receipt_long_outlined,
-                  color: primaryDark, size: 20),
-              label: const Text('Voir mes commandes',
-                  style: TextStyle(
-                      color: primaryDark,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600)),
-            ),
-          ),
-          const SizedBox(height: 10),
+            const SizedBox(height: 16),
 
-          // Bouton existant
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryDark,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
+            // Bouton voir mes commandes
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: primaryDark),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () => Get.offAllNamed('/orders'),
+                icon: const Icon(Icons.receipt_long_outlined,
+                    color: primaryDark, size: 20),
+                label: const Text('Voir mes commandes',
+                    style: TextStyle(
+                        color: primaryDark,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600)),
               ),
-              onPressed: () => Get.offAllNamed('/home'),
-              child: const Text('Retour à la boutique',
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600)),
             ),
-          ),
-          const SizedBox(height: 24),
-        ],
+            const SizedBox(height: 10),
+
+            // Bouton retour boutique
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryDark,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () => Get.offAllNamed('/home'),
+                child: const Text('Retour à la boutique',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600)),
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
+    ),
+  );
+}
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  Widget _buildTvaRow(String label, String value, {bool bold = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label,
+            style: TextStyle(
+                fontSize: 12,
+                color: bold ? primaryDark : Colors.grey,
+                fontWeight:
+                    bold ? FontWeight.w600 : FontWeight.normal)),
+        Text(value,
+            style: TextStyle(
+                fontSize: 12,
+                color: bold ? primaryDark : Colors.grey,
+                fontWeight:
+                    bold ? FontWeight.w600 : FontWeight.normal)),
+      ],
     );
   }
 
@@ -624,7 +858,9 @@ Widget _buildAppBar() {
               const SizedBox(width: 8),
               Text(title,
                   style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700, color: primaryDark)),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: primaryDark)),
             ],
           ),
           const SizedBox(height: 16),
@@ -646,7 +882,9 @@ Widget _buildAppBar() {
       children: [
         Text(label,
             style: const TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w600, color: primaryDark)),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: primaryDark)),
         const SizedBox(height: 6),
         Container(
           decoration: BoxDecoration(
@@ -655,15 +893,17 @@ Widget _buildAppBar() {
             border: Border.all(color: const Color(0xFFE0E0E0)),
           ),
           child: TextField(
-            controller: ctrl,
+            controller:   ctrl,
             keyboardType: keyboardType,
-            maxLines: maxLines,
+            maxLines:     maxLines,
             style: const TextStyle(fontSize: 13, color: primaryDark),
             decoration: InputDecoration(
               hintText: hint,
-              hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
+              hintStyle: const TextStyle(
+                  color: Colors.grey, fontSize: 13),
               border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 10),
             ),
           ),
         ),
