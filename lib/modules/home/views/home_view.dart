@@ -3,27 +3,31 @@ import 'package:get/get.dart';
 import '../../../core/app_constants.dart';
 import '../../users/controllers/user_controller.dart';
 import '../../catalog/controllers/catalog_controller.dart';
-import '../../catalog/controllers/product_controller.dart';
-import '../../catalog/models/category_model.dart';
 import '../../catalog/models/product_model.dart';
+import '../../cart/controllers/cart_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-import '../../cart/controllers/cart_controller.dart';
 
-class HomeView extends StatelessWidget {
+class HomeView extends StatefulWidget {
   const HomeView({super.key});
+
+  @override
+  State<HomeView> createState() => _HomeViewState();
+}
+
+class _HomeViewState extends State<HomeView> {
+  static const Color primaryDark = Color(0xFF0D1B3E);
+  static const Color primaryRed  = Color(0xFFE30613);
 
   static const List<Color> _cardColors = [
     Color(0xFFEEF1F8), Color(0xFFFDE8E8), Color(0xFFE8F5ED),
     Color(0xFFFDF3E8), Color(0xFFEEE8F5), Color(0xFFE8F3FD),
   ];
-
   static const List<Color> _iconColors = [
     Color(0xFF0D1B3E), Color(0xFFE30613), Color(0xFF1D9E75),
     Color(0xFFBA7517), Color(0xFF534AB7), Color(0xFF185FA5),
   ];
-
   static const List<IconData> _catIcons = [
     Icons.checkroom_outlined,
     Icons.military_tech_outlined,
@@ -33,145 +37,399 @@ class HomeView extends StatelessWidget {
     Icons.card_membership_outlined,
   ];
 
- @override
-Widget build(BuildContext context) {
-  final w = MediaQuery.of(context).size.width;
-  final isMobile = w < 600;
+  late CartController _cartController;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  return Scaffold(
-    backgroundColor: kBackground,
-    body: SafeArea(
-      child: Column(
-        children: [
-          _buildHeader(),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeroRow(isMobile),
-                  const SizedBox(height: 24),
-                  _buildCategoriesSection(isMobile),
-                  const SizedBox(height: 24),
-                  _buildNouveautesSection(isMobile),
-                  const SizedBox(height: 24),
-                ],
-              ),
-            ),
-          ),
-          _buildBottomNav(),
-        ],
-      ),
-    ),
-  );
-}
-  Widget _buildHeader() {
-    final userCtrl = Get.find<UserController>();
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-      decoration: const BoxDecoration(color: kNavy),
-      child: Row(
-        children: [
-          FranceLutteLogo(size: 46),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Obx(() {
-              final u = userCtrl.user.value;
-              final name = u != null ? '${u.firstName} ${u.lastName}'.trim() : '';
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('E-Boutique FFLDA',
-                      style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-                  if (name.isNotEmpty)
-                    Text('Bonjour, $name 👋',
-                        style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 11)),
-                ],
-              );
-            }),
-          ),
-          Row(
-            children: [
-              GestureDetector(
-                onTap: () => Get.toNamed('/profile'),
-                child: Container(
-                  width: 36, height: 36,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle, color: Colors.white24,
-                    border: Border.all(color: kRed, width: 1.5),
-                  ),
-                  child: const Icon(Icons.person, color: Colors.white, size: 18),
-                ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: _logout,
-                child: Container(
-                  width: 36, height: 36,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle, color: Colors.white24,
-                    border: Border.all(color: Colors.white38, width: 1.5),
-                  ),
-                  child: const Icon(Icons.logout, color: Colors.white, size: 18),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _cartController = Get.put(CartController(), permanent: true);
   }
 
   void _logout() {
-    Get.dialog(
-      AlertDialog(
+    Get.back();
+    Future.delayed(const Duration(milliseconds: 200), () {
+      Get.dialog(AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         title: const Text('Déconnexion',
-            style: TextStyle(color: kNavy, fontSize: 16, fontWeight: FontWeight.w700)),
+            style: TextStyle(
+                color: primaryDark, fontSize: 16, fontWeight: FontWeight.w700)),
         content: const Text('Voulez-vous vraiment vous déconnecter ?',
             style: TextStyle(fontSize: 13)),
         actions: [
           TextButton(
             onPressed: () => Get.back(),
-            child: Text('Annuler', style: TextStyle(color: kMuted)),
+            child: const Text('Annuler', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
             onPressed: () async {
               Get.back();
               final prefs = await SharedPreferences.getInstance();
               await prefs.remove('access_token');
+              if (Get.isRegistered<CartController>()) {
+                Get.find<CartController>().cart.value = null;
+              }
               Get.offAllNamed('/login');
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: kRed, elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              backgroundColor: primaryRed,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
             ),
             child: const Text('Se déconnecter',
                 style: TextStyle(color: Colors.white, fontSize: 13)),
+          ),
+        ],
+      ));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      key: _scaffoldKey,
+      backgroundColor: const Color(0xFFF0F2F5),
+      drawer: _buildDrawer(),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildHeader(),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeroRow(),
+                    const SizedBox(height: 20),
+                    _buildCategoriesSection(),
+                    const SizedBox(height: 20),
+                    _buildNouveautesSection(),
+                    const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Drawer ────────────────────────────────────────────────────────────────
+
+  Widget _buildDrawer() {
+    final userCtrl = Get.find<UserController>();
+    return Drawer(
+      width: 280,
+      backgroundColor: primaryDark,
+      child: SafeArea(
+        child: Column(
+          children: [
+            // Header profil
+            Obx(() {
+              final user = userCtrl.user.value;
+              final initials = user != null
+                  ? '${user.firstName.isNotEmpty ? user.firstName[0] : ''}${user.lastName.isNotEmpty ? user.lastName[0] : ''}'
+                      .toUpperCase()
+                  : '?';
+              final role = user?.role ?? '';
+              return TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeOut,
+                builder: (_, value, child) =>
+                    Opacity(opacity: value, child: child),
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                        bottom:
+                            BorderSide(color: Colors.white12, width: 0.5)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0.8, end: 1.0),
+                            duration: const Duration(milliseconds: 600),
+                            curve: Curves.elasticOut,
+                            builder: (_, v, child) =>
+                                Transform.scale(scale: v, child: child),
+                            child: Container(
+                              width: 52, height: 52,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: primaryRed,
+                                border: Border.all(
+                                    color: Colors.white24, width: 1.5),
+                              ),
+                              child: Center(
+                                child: Text(initials,
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w700)),
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          GestureDetector(
+                            onTap: () => Get.back(),
+                            child: Container(
+                              width: 32, height: 32,
+                              decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.white10),
+                              child: const Icon(Icons.close,
+                                  color: Colors.white54, size: 18),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        user != null
+                            ? '${user.firstName} ${user.lastName}'
+                            : 'Mon compte',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700),
+                      ),
+                      if (user?.email != null) ...[
+                        const SizedBox(height: 2),
+                        Text(user!.email,
+                            style: const TextStyle(
+                                color: Colors.white54, fontSize: 12)),
+                      ],
+                      if (role.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.white12,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(role,
+                              style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 1)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }),
+
+            // Items navigation avec animation
+            Expanded(
+              child: SingleChildScrollView(
+                child: Obx(() {
+                  final role =
+                      Get.find<UserController>().user.value?.role ?? '';
+                  final isAdmin = role == 'ADMIN' ||
+                      role == 'SUPER_ADMIN' ||
+                      role == 'MANAGER';
+
+                  final items = <_DrawerItemData>[
+                    _DrawerItemData(Icons.home_outlined, 'Accueil',
+                        isActive: true, onTap: () => Get.back()),
+                    _DrawerItemData(Icons.category_outlined, 'Catalogue',
+                        onTap: () {
+                          Get.back();
+                          Get.toNamed('/catalogue');
+                        }),
+                    _DrawerItemData(Icons.shopping_cart_outlined, 'Mon panier',
+                        isCart: true, onTap: () {
+                          Get.back();
+                          Get.toNamed('/cart');
+                        }),
+                    _DrawerItemData(
+                        Icons.receipt_long_outlined, 'Mes commandes',
+                        onTap: () {
+                          Get.back();
+                          Get.toNamed('/orders');
+                        }),
+                    _DrawerItemData(Icons.favorite_outline, 'Favoris',
+                        onTap: () => Get.back()),
+                    _DrawerItemData(Icons.person_outline, 'Mon profil',
+                        onTap: () {
+                          Get.back();
+                          Get.toNamed('/profile');
+                        }),
+                  ];
+
+                  if (isAdmin) {
+                    items.addAll([
+                      _DrawerItemData(null, 'SECTION_ADMIN'),
+                      _DrawerItemData(
+                          Icons.add_circle_outline, 'Ajouter produit',
+                          onTap: () {
+                            Get.back();
+                            Get.toNamed('/admin/products/add');
+                          }),
+                      _DrawerItemData(
+                          Icons.shopping_bag_outlined, 'Gérer produits',
+                          onTap: () {
+                            Get.back();
+                            Get.toNamed('/admin/products');
+                          }),
+                      _DrawerItemData(
+                          Icons.list_alt_outlined, 'Toutes commandes',
+                          onTap: () {
+                            Get.back();
+                            Get.toNamed('/orders',
+                                arguments: {'isAdmin': true});
+                          }),
+                    ]);
+                  }
+
+                  return _AnimatedDrawerList(
+                    items:           items,
+                    cartController:  _cartController,
+                  );
+                }),
+              ),
+            ),
+
+            // Déconnexion
+            Container(
+              decoration: const BoxDecoration(
+                border: Border(
+                    top: BorderSide(color: Colors.white12, width: 0.5)),
+              ),
+              child: _DrawerTile(
+                icon:  Icons.logout,
+                label: 'Déconnexion',
+                color: Colors.white38,
+                onTap: _logout,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Header ────────────────────────────────────────────────────────────────
+
+  Widget _buildHeader() {
+    final userCtrl = Get.find<UserController>();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      color: primaryDark,
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => _scaffoldKey.currentState?.openDrawer(),
+            child: Container(
+              width: 38, height: 38,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: Colors.white12,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _bar(16),
+                  const SizedBox(height: 4),
+                  _bar(16),
+                  const SizedBox(height: 4),
+                  _bar(10),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          FranceLutteLogo(size: 36),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Obx(() {
+              final u    = userCtrl.user.value;
+              final name = u != null
+                  ? '${u.firstName} ${u.lastName}'.trim()
+                  : '';
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('E-Boutique FFLDA',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600)),
+                  if (name.isNotEmpty)
+                    Text('Bonjour, $name 👋',
+                        style: TextStyle(
+                            color: Colors.white.withOpacity(0.6),
+                            fontSize: 11)),
+                ],
+              );
+            }),
+          ),
+          GestureDetector(
+            onTap: () => Get.toNamed('/cart'),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.shopping_cart_outlined,
+                    color: Colors.white, size: 24),
+                Obx(() {
+                  final count = _cartController.itemCount;
+                  if (count == 0) return const SizedBox();
+                  return Positioned(
+                    right: -6, top: -6,
+                    child: Container(
+                      width: 16, height: 16,
+                      decoration: const BoxDecoration(
+                          color: primaryRed, shape: BoxShape.circle),
+                      child: Center(
+                        child: Text('$count',
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildHeroRow(bool isMobile) {
+  Widget _bar(double width) => Container(
+      width: width, height: 2,
+      decoration: BoxDecoration(
+          color: Colors.white, borderRadius: BorderRadius.circular(1)));
+
+  // ── Hero ──────────────────────────────────────────────────────────────────
+
+  Widget _buildHeroRow() {
     final userCtrl = Get.find<UserController>();
-    if (isMobile) {
-      return Column(
-        children: [
-          _buildHeroCard(userCtrl),
-          const SizedBox(height: 14),
-          const _BannerCarousel(),
-        ],
-      );
+    final w        = MediaQuery.of(context).size.width;
+    if (w < 600) {
+      return Column(children: [
+        _buildHeroCard(userCtrl),
+        const SizedBox(height: 14),
+        const _BannerCarousel(),
+      ]);
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 260, child: _buildHeroCard(userCtrl)),
+        SizedBox(width: 240, child: _buildHeroCard(userCtrl)),
         const SizedBox(width: 16),
         const Expanded(child: _BannerCarousel()),
       ],
@@ -185,7 +443,7 @@ Widget build(BuildContext context) {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kNavyBorder, width: 0.8),
+        border: Border.all(color: const Color(0xFFE0E4F0), width: 0.8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,23 +452,27 @@ Widget build(BuildContext context) {
             final name = userCtrl.user.value?.firstName ?? '';
             return Text(
               name.isNotEmpty ? 'Bonjour $name 👋' : 'Bienvenue sur',
-              style: TextStyle(color: kMuted, fontSize: 12),
+              style: const TextStyle(color: Colors.grey, fontSize: 12),
             );
           }),
           const SizedBox(height: 6),
           const Text('E-Boutique FFLDA',
-              style: TextStyle(color: kNavy, fontSize: 20, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 16),
+              style: TextStyle(
+                  color: primaryDark, fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 14),
           SizedBox(
-            width: double.infinity, height: 44,
+            width: double.infinity, height: 42,
             child: ElevatedButton(
               onPressed: () => Get.toNamed('/catalogue'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: kRed, elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                backgroundColor: primaryRed,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
               ),
               child: const Text('Découvrir →',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, letterSpacing: 1)),
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w600)),
             ),
           ),
         ],
@@ -218,36 +480,27 @@ Widget build(BuildContext context) {
     );
   }
 
-Widget _buildCategoriesSection(bool isMobile) {
-  return LayoutBuilder(
-    builder: (context, constraints) {
-      final w = constraints.maxWidth;
+  // ── Catégories ────────────────────────────────────────────────────────────
+
+  Widget _buildCategoriesSection() {
+    return LayoutBuilder(builder: (context, constraints) {
+      final w         = constraints.maxWidth;
       final crossAxis = w < 600 ? 2 : w < 900 ? 3 : 4;
-      final itemWidth = (constraints.maxWidth - (crossAxis - 1) * 10) / crossAxis;
+      final itemWidth =
+          (constraints.maxWidth - (crossAxis - 1) * 10) / crossAxis;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Catégories',
-                  style: TextStyle(color: kNavy, fontSize: 15, fontWeight: FontWeight.w700)),
-              GestureDetector(
-                onTap: () => Get.toNamed('/catalogue'),
-                child: const Text('Tout voir →',
-                    style: TextStyle(color: kRed, fontSize: 12, fontWeight: FontWeight.w500)),
-              ),
-            ],
-          ),
+          _sectionHeader('Catégories', () => Get.toNamed('/catalogue')),
           const SizedBox(height: 12),
           Builder(builder: (context) {
             final catalogCtrl = Get.find<CatalogController>();
             return Obx(() {
               if (catalogCtrl.isLoading.value) {
                 return const SizedBox(
-                  height: 100,
-                  child: Center(child: CircularProgressIndicator(color: kRed)),
-                );
+                    height: 100,
+                    child: Center(
+                        child: CircularProgressIndicator(color: primaryRed)));
               }
               final cats = catalogCtrl.categories;
               return Wrap(
@@ -255,73 +508,63 @@ Widget _buildCategoriesSection(bool isMobile) {
                 runSpacing: 10,
                 children: List.generate(
                   cats.length > 4 ? 4 : cats.length,
-                  (index) {
-                    final cat = cats[index];
+                  (i) {
+                    final cat = cats[i];
                     return SizedBox(
                       width: itemWidth,
                       height: itemWidth * 1.1,
                       child: GestureDetector(
-                        onTap: () => Get.toNamed('/products', arguments: cat),
+                        onTap: () =>
+                            Get.toNamed('/products', arguments: cat),
                         child: Container(
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: kNavyBorder, width: 0.8),
+                            border: Border.all(
+                                color: const Color(0xFFE0E4F0), width: 0.8),
                           ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Expanded(
                                 flex: 6,
                                 child: ClipRRect(
                                   borderRadius: const BorderRadius.only(
-                                    topLeft: Radius.circular(12),
+                                    topLeft:  Radius.circular(12),
                                     topRight: Radius.circular(12),
                                   ),
                                   child: Container(
                                     width: double.infinity,
-                                    color: _cardColors[index % _cardColors.length],
+                                    color: _cardColors[i % _cardColors.length],
                                     child: cat.imageUrl != null
-                                        ? Image.network(
-                                            cat.imageUrl!,
+                                        ? Image.network(cat.imageUrl!,
                                             fit: BoxFit.cover,
-                                            width: double.infinity,
-                                            height: double.infinity,
-                                            headers: const {'Cache-Control': 'no-cache'},
-                                            errorBuilder: (_, __, ___) => Center(
-                                              child: Icon(
-                                                _catIcons[index % _catIcons.length],
-                                                color: _iconColors[index % _iconColors.length],
-                                                size: 36,
-                                              ),
-                                            ),
-                                          )
+                                            errorBuilder: (_, __, ___) =>
+                                                Center(
+                                                    child: Icon(
+                                                        _catIcons[i % _catIcons.length],
+                                                        color: _iconColors[i % _iconColors.length],
+                                                        size: 36)))
                                         : Center(
                                             child: Icon(
-                                              _catIcons[index % _catIcons.length],
-                                              color: _iconColors[index % _iconColors.length],
-                                              size: 36,
-                                            ),
-                                          ),
+                                                _catIcons[i % _catIcons.length],
+                                                color: _iconColors[i % _iconColors.length],
+                                                size: 36)),
                                   ),
                                 ),
                               ),
                               Expanded(
                                 flex: 4,
                                 child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(cat.name,
-                                          style: const TextStyle(
-                                              color: kNavy,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600),
-                                          textAlign: TextAlign.center,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis),
-                                    ],
+                                  padding: const EdgeInsets.all(8),
+                                  child: Center(
+                                    child: Text(cat.name,
+                                        style: const TextStyle(
+                                            color: primaryDark,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600),
+                                        textAlign: TextAlign.center,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis),
                                   ),
                                 ),
                               ),
@@ -337,40 +580,29 @@ Widget _buildCategoriesSection(bool isMobile) {
           }),
         ],
       );
-    },
-  );
-}
+    });
+  }
 
-Widget _buildNouveautesSection(bool isMobile) {
-  return LayoutBuilder(
-    builder: (context, constraints) {
-      final w = constraints.maxWidth;
+  // ── Nouveautés ────────────────────────────────────────────────────────────
+
+  Widget _buildNouveautesSection() {
+    return LayoutBuilder(builder: (context, constraints) {
+      final w         = constraints.maxWidth;
       final crossAxis = w < 600 ? 1 : w < 900 ? 2 : 4;
-      final aspect = w < 600 ? 1.2 : w < 900 ? 1.0 : 0.95;
+      final aspect    = w < 600 ? 1.2 : w < 900 ? 1.0 : 0.95;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Nouveautés',
-                  style: TextStyle(color: kNavy, fontSize: 15, fontWeight: FontWeight.w700)),
-              GestureDetector(
-                onTap: () => Get.toNamed('/catalogue'),
-                child: const Text('Tout voir →',
-                    style: TextStyle(color: kRed, fontSize: 12, fontWeight: FontWeight.w500)),
-              ),
-            ],
-          ),
+          _sectionHeader('Nouveautés', () => Get.toNamed('/catalogue')),
           const SizedBox(height: 12),
           FutureBuilder(
             future: _fetchLatestProducts(),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const SizedBox(
-                  height: 100,
-                  child: Center(child: CircularProgressIndicator(color: kRed)),
-                );
+                    height: 100,
+                    child: Center(
+                        child: CircularProgressIndicator(color: primaryRed)));
               }
               if (!snapshot.hasData || (snapshot.data as List).isEmpty) {
                 return const SizedBox.shrink();
@@ -380,296 +612,403 @@ Widget _buildNouveautesSection(bool isMobile) {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxis,
+                  crossAxisCount:   crossAxis,
                   crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
+                  mainAxisSpacing:  12,
                   childAspectRatio: aspect,
                 ),
-                itemCount: products.length,
-                itemBuilder: (context, index) =>
-                    _buildProductCard(products[index], index),
+                itemCount:   products.length,
+                itemBuilder: (_, i) => _buildProductCard(products[i], i),
               );
             },
           ),
         ],
       );
-    },
-  );
-}
+    });
+  }
+
+  Widget _sectionHeader(String title, VoidCallback onTap) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(title,
+            style: const TextStyle(
+                color: primaryDark, fontSize: 15, fontWeight: FontWeight.w700)),
+        GestureDetector(
+          onTap: onTap,
+          child: const Text('Tout voir →',
+              style: TextStyle(
+                  color: primaryRed, fontSize: 12, fontWeight: FontWeight.w500)),
+        ),
+      ],
+    );
+  }
 
   Future<List<ProductModel>> _fetchLatestProducts() async {
     try {
-      final response = await Future.any([
-        _getLatestProducts(),
-        Future.delayed(const Duration(seconds: 5),
-            () => <ProductModel>[]),
-      ]);
-      return response;
-    } catch (e) {
-      return [];
-    }
-  }
-
-  Future<List<ProductModel>> _getLatestProducts() async {
-
-    final response = await http.get(
-      Uri.parse('http://localhost:3000/api/v1/products/latest?limit=4'),
-      headers: {'Content-Type': 'application/json'},
-    );
-    if (response.statusCode == 200) {
-      final List<dynamic> data = jsonDecode(response.body);
-      return data.map((json) => ProductModel.fromJson(json)).toList();
-    }
+      final response = await http.get(Uri.parse(
+          'http://localhost:3000/api/v1/products/latest?limit=4'));
+      if (response.statusCode == 200) {
+        final List<dynamic> data = jsonDecode(response.body);
+        return data.map((j) => ProductModel.fromJson(j)).toList();
+      }
+    } catch (_) {}
     return [];
   }
 
   Widget _buildProductCard(ProductModel product, int index) {
-  return GestureDetector(
-    onTap: () {},
-    child: Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 5,
-            child: Stack(
-              children: [
-                ClipRRect(
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(14),
-                    topRight: Radius.circular(14),
-                  ),
-                  child: Container(
-                    width: double.infinity,
-                    color: _cardColors[index % _cardColors.length],
-                    child: product.imageUrl != null
-                        ? Image.network(
-                            product.imageUrl!,
-                            fit: BoxFit.cover,
-                            width: double.infinity,
-                            height: double.infinity,
-                            errorBuilder: (_, __, ___) => Center(
-                              child: Icon(Icons.inventory_2_outlined,
-                                  color: _iconColors[index % _iconColors.length],
-                                  size: 36),
-                            ),
-                          )
-                        : Center(
-                            child: Icon(Icons.inventory_2_outlined,
-                                color: _iconColors[index % _iconColors.length],
-                                size: 36),
-                          ),
-                  ),
-                ),
-                Positioned(
-                  top: 8, right: 8,
-                  child: Container(
-                    width: 28, height: 28,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    child: const Icon(Icons.favorite_outline, color: kRed, size: 16),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return GestureDetector(
+      onTap: () => Get.toNamed('/products', arguments: product),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFF0F0F0)),
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              flex: 5,
+              child: Stack(
                 children: [
-                  Text(product.name,
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w600, color: kNavy),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('${product.price.toStringAsFixed(2)} €',
-                          style: const TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.w700, color: kRed)),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: kNavy,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.add, color: Colors.white, size: 11),
-                            SizedBox(width: 3),
-                            Text('Ajouter',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                    ],
+                  ClipRRect(
+                    borderRadius: const BorderRadius.only(
+                      topLeft:  Radius.circular(14),
+                      topRight: Radius.circular(14),
+                    ),
+                    child: Container(
+                      width: double.infinity,
+                      color: _cardColors[index % _cardColors.length],
+                      child: product.imageUrl != null
+                          ? Image.network(product.imageUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Center(
+                                  child: Icon(Icons.inventory_2_outlined,
+                                      color: _iconColors[
+                                          index % _iconColors.length],
+                                      size: 36)))
+                          : Center(
+                              child: Icon(Icons.inventory_2_outlined,
+                                  color: _iconColors[
+                                      index % _iconColors.length],
+                                  size: 36)),
+                    ),
+                  ),
+                  Positioned(
+                    top: 8, right: 8,
+                    child: Container(
+                      width: 28, height: 28,
+                      decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(50)),
+                      child: const Icon(Icons.favorite_outline,
+                          color: primaryRed, size: 16),
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+            Expanded(
+              flex: 3,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(product.name,
+                        style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: primaryDark),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('${product.price.toStringAsFixed(2)} €',
+                            style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: primaryRed)),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 5),
+                          decoration: BoxDecoration(
+                              color: primaryDark,
+                              borderRadius: BorderRadius.circular(8)),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.add, color: Colors.white, size: 11),
+                              SizedBox(width: 3),
+                              Text('Voir',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-  Widget _buildQuickActions(bool isMobile) {
-    final crossAxis = isMobile ? 2 : 4;
+// ── Data class ────────────────────────────────────────────────────────────────
+
+class _DrawerItemData {
+  final IconData? icon;
+  final String    label;
+  final bool      isActive;
+  final bool      isCart;
+  final VoidCallback? onTap;
+
+  const _DrawerItemData(this.icon, this.label,
+      {this.isActive = false, this.isCart = false, this.onTap});
+}
+
+// ── Liste animée ──────────────────────────────────────────────────────────────
+
+class _AnimatedDrawerList extends StatefulWidget {
+  final List<_DrawerItemData> items;
+  final CartController        cartController;
+
+  const _AnimatedDrawerList({
+    required this.items,
+    required this.cartController,
+  });
+
+  @override
+  State<_AnimatedDrawerList> createState() => _AnimatedDrawerListState();
+}
+
+class _AnimatedDrawerListState extends State<_AnimatedDrawerList> {
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 80), () {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    int animIndex = 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Accès rapide',
-            style: TextStyle(color: kNavy, fontSize: 15, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: crossAxis,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: isMobile ? 4.2 : 3.5,
-          children: [
-            _buildActionCard(Icons.shopping_bag_outlined, 'Catalogue',
-                () => Get.toNamed('/catalogue')),
-            _buildActionCard(Icons.shopping_cart_outlined, 'Panier', () {}),
-            _buildActionCard(Icons.history, 'Commandes', () {}),
-            _buildActionCard(Icons.favorite_outline, 'Favoris', () {}),
-          ],
-        ),
+        const SizedBox(height: 8),
+        ...widget.items.map((item) {
+          if (item.label == 'SECTION_ADMIN') {
+            return const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 6),
+              child: Text('ADMINISTRATION',
+                  style: TextStyle(
+                      color: Colors.white30,
+                      fontSize: 10,
+                      letterSpacing: 1.5,
+                      fontWeight: FontWeight.w600)),
+            );
+          }
+          final i = animIndex++;
+          return AnimatedSlide(
+            offset:   _visible ? Offset.zero : const Offset(-0.25, 0),
+            duration: Duration(milliseconds: 200 + i * 45),
+            curve:    Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity:  _visible ? 1.0 : 0.0,
+              duration: Duration(milliseconds: 180 + i * 45),
+              curve:    Curves.easeOut,
+              child: item.isCart
+                  ? _CartDrawerTile(
+                      cartController: widget.cartController,
+                      onTap:          item.onTap)
+                  : _DrawerTile(
+                      icon:     item.icon!,
+                      label:    item.label,
+                      isActive: item.isActive,
+                      color:    item.isActive ? Colors.white : Colors.white60,
+                      onTap:    item.onTap),
+            ),
+          );
+        }),
+        const SizedBox(height: 16),
       ],
     );
   }
+}
 
-  Widget _buildActionCard(IconData icon, String label, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: kNavyBorder, width: 0.8),
+// ── Drawer tile avec effet press ──────────────────────────────────────────────
+
+class _DrawerTile extends StatefulWidget {
+  final IconData icon;
+  final String   label;
+  final bool     isActive;
+  final Color    color;
+  final VoidCallback? onTap;
+
+  const _DrawerTile({
+    required this.icon,
+    required this.label,
+    this.isActive = false,
+    this.color    = Colors.white60,
+    this.onTap,
+  });
+
+  @override
+  State<_DrawerTile> createState() => _DrawerTileState();
+}
+
+class _DrawerTileState extends State<_DrawerTile> {
+  bool _pressed = false;
+  bool _hovered = false; // ← ajouter
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion( // ← wrapper MouseRegion
+      onEnter:  (_) => setState(() => _hovered = true),
+      onExit:   (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTapDown:   (_) => setState(() => _pressed = true),
+        onTapUp:     (_) => setState(() => _pressed = false),
+        onTapCancel: ()  => setState(() => _pressed = false),
+        onTap:       widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          decoration: BoxDecoration(
+            color: _pressed
+                ? Colors.white.withOpacity(0.15)
+                : _hovered  // ← effet hover
+                    ? Colors.white10
+                    : widget.isActive
+                        ? const Color(0xFFE30613).withOpacity(0.15)
+                        : Colors.transparent,
+            border: widget.isActive
+                ? const Border(
+                    left: BorderSide(color: Color(0xFFE30613), width: 3))
+                : _hovered  // ← bordure au hover
+                    ? const Border(
+                        left: BorderSide(color: Colors.white24, width: 3))
+                    : null,
+          ),
+          child: Row(
+            children: [
+              AnimatedScale(
+                scale:    _pressed ? 0.85 : _hovered ? 1.1 : 1.0, // ← scale hover
+                duration: const Duration(milliseconds: 150),
+                child: Icon(widget.icon,
+                    color: _hovered
+                        ? Colors.white  // ← icône blanche au hover
+                        : widget.color,
+                    size: 20),
+              ),
+              const SizedBox(width: 14),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 150),
+                style: TextStyle(
+                  color: _hovered
+                      ? Colors.white  // ← texte blanc au hover
+                      : widget.color,
+                  fontSize: 14,
+                  fontWeight: widget.isActive || _hovered
+                      ? FontWeight.w600
+                      : FontWeight.normal,
+                ),
+                child: Text(widget.label),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+// ── Cart tile avec badge ──────────────────────────────────────────────────────
+
+class _CartDrawerTile extends StatefulWidget {
+  final CartController cartController;
+  final VoidCallback?  onTap;
+
+  const _CartDrawerTile({
+    required this.cartController,
+    this.onTap,
+  });
+
+  @override
+  State<_CartDrawerTile> createState() => _CartDrawerTileState();
+}
+
+class _CartDrawerTileState extends State<_CartDrawerTile> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown:   (_) => setState(() => _pressed = true),
+      onTapUp:     (_) => setState(() => _pressed = false),
+      onTapCancel: ()  => setState(() => _pressed = false),
+      onTap:       widget.onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        color: _pressed ? Colors.white10 : Colors.transparent,
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: kNavy, size: 22),
-            const SizedBox(width: 8),
-            Text(label,
-                style: const TextStyle(
-                    color: kNavy, fontSize: 13, fontWeight: FontWeight.w500)),
-          ],
-        ),
-      ),
-    );
-  }
-
-Widget _buildBottomNav() {
-  return Container(
-    decoration: const BoxDecoration(
-      color: kNavy,
-      borderRadius: BorderRadius.only(
-        topLeft: Radius.circular(20),
-        topRight: Radius.circular(20),
-      ),
-    ),
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
-      children: [
-        _buildNavItem(Icons.home, 'Accueil', true, () {}),
-        _buildNavItem(Icons.category_outlined, 'Catalogue', false,
-            () => Get.toNamed('/catalogue')),
-        _buildNavItemCart(), // ← remplace l'ancien bouton panier
-        _buildNavItem(Icons.favorite_outline, 'Favoris', false, () {}),
-        _buildNavItem(Icons.person_outline, 'Profil', false,
-            () => Get.toNamed('/profile')),
-      ],
-    ),
-  );
-}
-  Widget _buildNavItem(
-      IconData icon, String label, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: active ? kRed : Colors.white, size: 22),
-          const SizedBox(height: 3),
-          Text(label,
-              style: TextStyle(
-                  color: active ? kRed : Colors.white, fontSize: 10)),
-        ],
-      ),
-    );
-  }
- Widget _buildNavItemCart() {
-  return GestureDetector(
-    onTap: () => Get.toNamed('/cart'),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            const Icon(Icons.shopping_cart_outlined,
-                color: Colors.white, size: 22),
-            // Badge uniquement si CartController disponible
-            if (Get.isRegistered<CartController>())
-              Obx(() {
-                final count = Get.find<CartController>().itemCount;
-                if (count == 0) return const SizedBox();
-                return Positioned(
-                  right: -8, top: -6,
-                  child: Container(
-                    width: 16, height: 16,
-                    decoration: const BoxDecoration(
-                      color: kRed,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      count > 9 ? '9+' : '$count',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700),
-                    ),
+            AnimatedScale(
+              scale:    _pressed ? 0.85 : 1.0,
+              duration: const Duration(milliseconds: 120),
+              child: const Icon(Icons.shopping_cart_outlined,
+                  color: Colors.white60, size: 20),
+            ),
+            const SizedBox(width: 14),
+            const Expanded(
+              child: Text('Mon panier',
+                  style: TextStyle(color: Colors.white60, fontSize: 14)),
+            ),
+            Obx(() {
+              final count = widget.cartController.itemCount;
+              if (count == 0) return const SizedBox();
+              return AnimatedScale(
+                scale:    1.0,
+                duration: const Duration(milliseconds: 300),
+                curve:    Curves.elasticOut,
+                child: Container(
+                  width: 20, height: 20,
+                  decoration: const BoxDecoration(
+                      color: Color(0xFFE30613), shape: BoxShape.circle),
+                  child: Center(
+                    child: Text('$count',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700)),
                   ),
-                );
-              }),
+                ),
+              );
+            }),
           ],
         ),
-        const SizedBox(height: 3),
-        const Text('Panier',
-            style: TextStyle(color: Colors.white, fontSize: 10)),
-      ],
-    ),
-  );
-}
+      ),
+    );
+  }
 }
 
-// ── BANNER CAROUSEL ──────────────────────────────────────────────────────────
+// ── Banner Carousel ───────────────────────────────────────────────────────────
 
 class _BannerCarousel extends StatefulWidget {
   const _BannerCarousel();
-
   @override
   State<_BannerCarousel> createState() => _BannerCarouselState();
 }
@@ -680,28 +1019,21 @@ class _BannerCarouselState extends State<_BannerCarousel> {
 
   final List<_BannerItem> _banners = const [
     _BannerItem(
-      icon: Icons.checkroom_outlined,
-      badge: 'FFLDA',
+      icon: Icons.checkroom_outlined, badge: 'FFLDA',
       title: 'Nouvelle collection',
       subtitle: 'Tenues officielles France Lutte 2026',
-      darkColor: Color(0xFF1A2E6E),
-      accentColor: Color(0xFFE8001C),
+      darkColor: Color(0xFF1A2E6E), accentColor: Color(0xFFE8001C),
     ),
     _BannerItem(
-      icon: Icons.local_offer_outlined,
-      badge: 'PROMO',
-      title: 'Offres spéciales',
-      subtitle: '-20% sur les équipements',
-      darkColor: Color(0xFF0A1628),
-      accentColor: Color(0xFF1565C0),
+      icon: Icons.local_offer_outlined, badge: 'PROMO',
+      title: 'Offres spéciales', subtitle: '-20% sur les équipements',
+      darkColor: Color(0xFF0A1628), accentColor: Color(0xFF1565C0),
     ),
     _BannerItem(
-      icon: Icons.emoji_events_outlined,
-      badge: 'LIMITÉ',
+      icon: Icons.emoji_events_outlined, badge: 'LIMITÉ',
       title: 'Édition limitée',
       subtitle: 'Maillots championnats de France',
-      darkColor: Color(0xFF0D1242),
-      accentColor: Color(0xFFE8001C),
+      darkColor: Color(0xFF0D1242), accentColor: Color(0xFFE8001C),
     ),
   ];
 
@@ -737,10 +1069,10 @@ class _BannerCarouselState extends State<_BannerCarousel> {
           child: SizedBox(
             height: 160,
             child: PageView.builder(
-              controller: _pageCtrl,
+              controller:    _pageCtrl,
               onPageChanged: (i) => setState(() => _current = i),
-              itemCount: _banners.length,
-              itemBuilder: (_, i) {
+              itemCount:     _banners.length,
+              itemBuilder:   (_, i) {
                 final b = _banners[i];
                 return Stack(
                   fit: StackFit.expand,
@@ -757,21 +1089,6 @@ class _BannerCarouselState extends State<_BannerCarousel> {
                       ),
                     ),
                     Positioned(
-                      left: 60, top: -20,
-                      child: Transform.rotate(
-                        angle: -0.3,
-                        child: Container(
-                          width: 100, height: 220,
-                          color: const Color(0xFF4A90D9).withOpacity(0.35),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 10, top: 0, bottom: 0,
-                      child: Icon(b.icon, size: 90,
-                          color: Colors.white.withOpacity(0.08)),
-                    ),
-                    Positioned(
                       right: 16, top: 0, bottom: 0,
                       width: MediaQuery.of(context).size.width * 0.58,
                       child: Column(
@@ -782,9 +1099,8 @@ class _BannerCarouselState extends State<_BannerCarousel> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: b.accentColor,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                                color: b.accentColor,
+                                borderRadius: BorderRadius.circular(4)),
                             child: Text(b.badge,
                                 style: const TextStyle(
                                     color: Colors.white,
@@ -809,9 +1125,8 @@ class _BannerCarouselState extends State<_BannerCarousel> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 6),
                             decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(4)),
                             child: Text('VOIR PLUS →',
                                 style: TextStyle(
                                     color: b.darkColor,
@@ -831,24 +1146,23 @@ class _BannerCarouselState extends State<_BannerCarousel> {
         const SizedBox(height: 10),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(
-            _banners.length,
-            (i) => GestureDetector(
-              onTap: () => _pageCtrl.animateToPage(i,
-                  duration: const Duration(milliseconds: 400),
-                  curve: Curves.easeInOut),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: _current == i ? 20 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: _current == i ? kRed : kNavyBorder,
-                  borderRadius: BorderRadius.circular(3),
-                ),
+          children: List.generate(_banners.length, (i) => GestureDetector(
+            onTap: () => _pageCtrl.animateToPage(i,
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.easeInOut),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width:  _current == i ? 20 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: _current == i
+                    ? const Color(0xFFE30613)
+                    : const Color(0xFFD0D4E0),
+                borderRadius: BorderRadius.circular(3),
               ),
             ),
-          ),
+          )),
         ),
       ],
     );
@@ -857,18 +1171,36 @@ class _BannerCarouselState extends State<_BannerCarousel> {
 
 class _BannerItem {
   final IconData icon;
-  final String badge;
-  final String title;
-  final String subtitle;
-  final Color darkColor;
-  final Color accentColor;
-
+  final String   badge, title, subtitle;
+  final Color    darkColor, accentColor;
   const _BannerItem({
-    required this.icon,
-    required this.badge,
-    required this.title,
-    required this.subtitle,
-    required this.darkColor,
-    required this.accentColor,
+    required this.icon, required this.badge, required this.title,
+    required this.subtitle, required this.darkColor, required this.accentColor,
   });
+}
+
+// ── Logo ──────────────────────────────────────────────────────────────────────
+
+class FranceLutteLogo extends StatelessWidget {
+  final double size;
+  const FranceLutteLogo({super.key, this.size = 46});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size, height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFE30613), width: 1.5),
+      ),
+      child: Center(
+        child: Text('FL',
+            style: TextStyle(
+                color: const Color(0xFF0D1B3E),
+                fontSize: size * 0.3,
+                fontWeight: FontWeight.w900)),
+      ),
+    );
+  }
 }
