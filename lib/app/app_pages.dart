@@ -88,7 +88,9 @@ GetPage(
 ),
 GetPage(
   name: '/orders',
-  page: () => const OrdersPage(),
+  page: () => OrdersPage(
+    isAdmin: Get.arguments?['isAdmin'] ?? true
+  ),
 ),
   ];
   
