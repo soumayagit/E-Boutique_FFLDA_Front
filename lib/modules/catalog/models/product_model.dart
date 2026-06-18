@@ -25,6 +25,7 @@ class ProductModel {
   final String? imageUrl;
   final bool isActive;
   final String categoryId;
+  final String? categoryName; // ← ajouté
   final DateTime createdAt;
   final double averageRating;
   final int reviewCount;
@@ -39,6 +40,7 @@ class ProductModel {
     this.imageUrl,
     required this.isActive,
     required this.categoryId,
+    this.categoryName, // ← ajouté
     required this.createdAt,
     this.averageRating = 0.0,
     this.reviewCount = 0,
@@ -54,6 +56,7 @@ class ProductModel {
         imageUrl:     json['imageUrl'],
         isActive:     json['isActive'],
         categoryId:   json['categoryId'],
+        categoryName: json['category']?['name'] ?? json['categoryName'], // ← ajouté
         createdAt:    DateTime.parse(json['createdAt']),
         averageRating: json['averageRating'] != null
             ? double.parse(json['averageRating'].toString())

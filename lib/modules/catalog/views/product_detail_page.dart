@@ -6,9 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/review_model.dart';
 import '../models/product_model.dart';
 import 'zoomable_image.dart';
-import '../../cart/views/cart_page.dart';
 import '../../cart/controllers/cart_controller.dart';
-
 
 const String kApiBaseUrl = 'http://localhost:3000/api/v1';
 
@@ -34,14 +32,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   String? _selectedSize;
   int     _quantity = 1;
 
-@override
-void initState() {
-  super.initState();
-  if (!Get.isRegistered<CartController>()) {
-    Get.put(CartController());
+  @override
+  void initState() {
+    super.initState();
+    if (!Get.isRegistered<CartController>()) {
+      Get.put(CartController());
+    }
+    _loadReviews();
   }
-  _loadReviews();
-}
 
   Future<String?> _getToken() async {
     final prefs = await SharedPreferences.getInstance();
@@ -52,12 +50,15 @@ void initState() {
     setState(() { _isLoading = true; _error = null; });
     try {
       final productId = widget.product.id;
-      final reviewsResponse = await http.get(Uri.parse('$kApiBaseUrl/products/$productId/reviews'));
-      final statsResponse   = await http.get(Uri.parse('$kApiBaseUrl/products/$productId/reviews/stats'));
+      final reviewsResponse = await http.get(
+          Uri.parse('$kApiBaseUrl/products/$productId/reviews'));
+      final statsResponse = await http.get(
+          Uri.parse('$kApiBaseUrl/products/$productId/reviews/stats'));
 
-      if (reviewsResponse.statusCode == 200 && statsResponse.statusCode == 200) {
-        final List<dynamic>        reviewsJson = jsonDecode(reviewsResponse.body);
-        final Map<String, dynamic> statsJson   = jsonDecode(statsResponse.body);
+      if (reviewsResponse.statusCode == 200 &&
+          statsResponse.statusCode == 200) {
+        final List<dynamic> reviewsJson = jsonDecode(reviewsResponse.body);
+        final Map<String, dynamic> statsJson = jsonDecode(statsResponse.body);
         setState(() {
           _reviews       = reviewsJson.map((j) => ReviewModel.fromJson(j)).toList();
           _averageRating = double.tryParse(statsJson['averageRating'].toString()) ?? 0;
@@ -65,23 +66,33 @@ void initState() {
           _isLoading     = false;
         });
       } else {
-        setState(() { _error = 'Impossible de charger les avis.'; _isLoading = false; });
+        setState(() {
+          _error     = 'Impossible de charger les avis.';
+          _isLoading = false;
+        });
       }
     } catch (e) {
-      setState(() { _error = 'Erreur de connexion au serveur.'; _isLoading = false; });
+      setState(() {
+        _error     = 'Erreur de connexion au serveur.';
+        _isLoading = false;
+      });
     }
   }
 
   Future<void> _submitReview(double rating, String comment) async {
     final token = await _getToken();
     if (token == null) {
-      Get.snackbar('Connexion requise', 'Vous devez être connecté pour laisser un avis.');
+      Get.snackbar('Connexion requise',
+          'Vous devez être connecté pour laisser un avis.');
       return;
     }
     try {
       final response = await http.post(
         Uri.parse('$kApiBaseUrl/products/${widget.product.id}/reviews'),
-        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token'
+        },
         body: jsonEncode({'rating': rating, 'comment': comment}),
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -130,7 +141,8 @@ void initState() {
                 children: List.generate(
                   5,
                   (i) => GestureDetector(
-                    onTap: () => setSheetState(() => selectedRating = i + 1),
+                    onTap: () =>
+                        setSheetState(() => selectedRating = (i + 1).toDouble()),
                     child: Icon(
                       i < selectedRating ? Icons.star : Icons.star_border,
                       color: Colors.amber,
@@ -178,74 +190,77 @@ void initState() {
     );
   }
 
-Widget _buildAppBar() {
-  return Container(
-    color: primaryDark,
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-    child: Row(
-      children: [
-        GestureDetector(
-          onTap: () => Get.back(),
-          child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
-        ),
-        const SizedBox(width: 14),
-        const Expanded(
-          child: Text('Détail produit',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700)),
-        ),
-        // ← Bouton panier
-       GestureDetector(
-  onTap: () => Get.toNamed('/cart'),
-  child: Stack(
-    clipBehavior: Clip.none,
-    children: [
-      const Icon(Icons.shopping_cart_outlined,
-          color: Colors.white, size: 26),
-      Obx(() {
-        final count = Get.isRegistered<CartController>()
-            ? Get.find<CartController>().itemCount
-            : 0;
-        if (count == 0) return const SizedBox();
-        return Positioned(
-          right: -6,
-          top: -6,
-          child: Container(
-            width: 16,
-            height: 16,
-            decoration: const BoxDecoration(
-              color: primaryRed,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              '$count',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700),
+  // ── AppBar ────────────────────────────────────────────────────────────────
+
+  Widget _buildAppBar() {
+    return Container(
+      color: primaryDark,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Get.back(),
+            child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Text('Détail produit',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700)),
+          ),
+          GestureDetector(
+            onTap: () => Get.toNamed('/cart'),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.shopping_cart_outlined,
+                    color: Colors.white, size: 26),
+                Obx(() {
+                  try {
+                    final count = Get.find<CartController>().itemCount;
+                    if (count == 0) return const SizedBox();
+                    return Positioned(
+                      right: -6, top: -6,
+                      child: Container(
+                        width: 16, height: 16,
+                        decoration: const BoxDecoration(
+                          color: primaryRed,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '$count',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    );
+                  } catch (_) {
+                    return const SizedBox();
+                  }
+                }),
+              ],
             ),
           ),
-        );
-      }),
-    ],
-  ),
-),
-      ],
-    ),
-  );
-}
+        ],
+      ),
+    );
+  }
+
+  // ── Étoiles ───────────────────────────────────────────────────────────────
 
   Widget _buildStars(double rating, {double size = 18, Color? color}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: List.generate(5, (i) {
         IconData icon;
-        if (rating >= i + 1)   icon = Icons.star;
-        else if (rating > i)   icon = Icons.star_half;
-        else                   icon = Icons.star_border;
+        if (rating >= i + 1)  icon = Icons.star;
+        else if (rating > i)  icon = Icons.star_half;
+        else                  icon = Icons.star_border;
         return Icon(icon, color: color ?? amber, size: size);
       }),
     );
@@ -258,6 +273,8 @@ Widget _buildAppBar() {
     if (diff < 30) return 'Il y a $diff j';
     return '${date.day}/${date.month}/${date.year}';
   }
+
+  // ── Galerie ───────────────────────────────────────────────────────────────
 
   Widget _buildGallery(double height) {
     final imageUrl = widget.product.imageUrl as String?;
@@ -280,124 +297,130 @@ Widget _buildAppBar() {
         ),
         const SizedBox(height: 10),
         Row(
-          children: List.generate(
-            4,
-            (i) => Expanded(
-              child: Container(
-                margin: EdgeInsets.only(right: i < 3 ? 8 : 0),
-                height: 60,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: const Color(0xFFEEF1F8),
-                  border: i == 0
-                      ? Border.all(color: const Color(0xFF185FA5), width: 2)
-                      : Border.all(color: const Color(0xFFF0F0F0)),
+          children: List.generate(4, (i) => Expanded(
+            child: Container(
+              margin: EdgeInsets.only(right: i < 3 ? 8 : 0),
+              height: 60,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: const Color(0xFFEEF1F8),
+                border: i == 0
+                    ? Border.all(color: const Color(0xFF185FA5), width: 2)
+                    : Border.all(color: const Color(0xFFF0F0F0)),
+              ),
+              child: i == 0 && imageUrl != null
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.network(imageUrl, fit: BoxFit.cover))
+                  : Icon(Icons.photo_outlined,
+                      color: Colors.grey[400], size: 22),
+            ),
+          )),
+        ),
+      ],
+    );
+  }
+
+  // ── Sélecteur de taille ───────────────────────────────────────────────────
+
+ Widget _buildSizeSelector(List<ProductVariant> variants) {
+  if (variants.isEmpty) return const SizedBox();
+
+  const sizeOrder = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+  final sortedVariants = [...variants]
+    ..sort((a, b) {
+      final ai = sizeOrder.indexOf(a.size);
+      final bi = sizeOrder.indexOf(b.size);
+      if (ai == -1 && bi == -1) return a.size.compareTo(b.size);
+      if (ai == -1) return 1;
+      if (bi == -1) return -1;
+      return ai.compareTo(bi);
+    });
+
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          const Text('Taille',
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: primaryDark)),
+          if (_selectedSize != null) ...[
+            const SizedBox(width: 8),
+            Text('— $_selectedSize',
+                style: const TextStyle(fontSize: 14, color: Colors.grey)),
+          ],
+        ],
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: sortedVariants.map((v) {
+          final isSelected   = _selectedSize == v.size;
+          final isOutOfStock = v.stock <= 0;
+          return GestureDetector(
+            onTap: isOutOfStock
+                ? null
+                : () => setState(() => _selectedSize = v.size),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              decoration: BoxDecoration(
+                color: isSelected ? primaryDark : Colors.white,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: isSelected
+                      ? primaryDark
+                      : isOutOfStock
+                          ? const Color(0xFFE0E0E0)
+                          : const Color(0xFFCCCCCC),
+                  width: isSelected ? 2 : 1,
                 ),
-                child: i == 0 && imageUrl != null
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: Image.network(imageUrl, fit: BoxFit.cover))
-                    : Icon(Icons.photo_outlined,
-                        color: Colors.grey[400], size: 22),
+              ),
+              child: Text(
+                v.size,
+                style: TextStyle(
+                  color: isOutOfStock
+                      ? Colors.grey[400]
+                      : isSelected ? Colors.white : primaryDark,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  decoration:
+                      isOutOfStock ? TextDecoration.lineThrough : null,
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        }).toList(),
+      ),
+      if (_selectedSize != null) ...[
+        const SizedBox(height: 6),
+        Builder(builder: (_) {
+          final v = sortedVariants.firstWhere((v) => v.size == _selectedSize);
+          return Text(
+            v.stock < 5
+                ? 'Stock limité (${v.stock} restants)'
+                : 'En stock',
+            style: TextStyle(
+              fontSize: 12,
+              color: v.stock < 5
+                  ? const Color(0xFFBA7517)
+                  : const Color(0xFF3B6D11),
+            ),
+          );
+        }),
       ],
-    );
-  }
+      const SizedBox(height: 20),
+    ],
+  );
+}
 
-  // ── Sélecteur de taille ──
-  Widget _buildSizeSelector(List<ProductVariant> variants) {
-    if (variants.isEmpty) return const SizedBox();
+  // ── Sélecteur de quantité avec max stock ─────────────────────────────────
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Text('Taille',
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: primaryDark)),
-            if (_selectedSize != null) ...[
-              const SizedBox(width: 8),
-              Text('— $_selectedSize',
-                  style: const TextStyle(fontSize: 14, color: Colors.grey)),
-            ],
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: variants.map((v) {
-            final isSelected   = _selectedSize == v.size;
-            final isOutOfStock = v.stock <= 0;
-            return GestureDetector(
-              onTap: isOutOfStock
-                  ? null
-                  : () => setState(() => _selectedSize = v.size),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 9),
-                decoration: BoxDecoration(
-                  color: isSelected ? primaryDark : Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: isSelected
-                        ? primaryDark
-                        : isOutOfStock
-                            ? const Color(0xFFE0E0E0)
-                            : const Color(0xFFCCCCCC),
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Text(
-                  v.size,
-                  style: TextStyle(
-                    color: isOutOfStock
-                        ? Colors.grey[400]
-                        : isSelected
-                            ? Colors.white
-                            : primaryDark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    decoration: isOutOfStock
-                        ? TextDecoration.lineThrough
-                        : null,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-        if (_selectedSize != null) ...[
-          const SizedBox(height: 6),
-          Builder(builder: (_) {
-            final v = variants.firstWhere((v) => v.size == _selectedSize);
-            return Text(
-              v.stock < 5
-                  ? 'Stock limité (${v.stock} restants)'
-                  : 'En stock',
-              style: TextStyle(
-                fontSize: 12,
-                color: v.stock < 5
-                    ? const Color(0xFFBA7517)
-                    : const Color(0xFF3B6D11),
-              ),
-            );
-          }),
-        ],
-        const SizedBox(height: 20),
-      ],
-    );
-  }
-
-  // ── Sélecteur de quantité ──
-  Widget _buildQuantitySelector() {
+  Widget _buildQuantitySelectorWithMax(int maxStock) {
     return Row(
       children: [
         const Text('Quantité',
@@ -432,25 +455,55 @@ Widget _buildAppBar() {
                 ),
               ),
               IconButton(
-                onPressed: () => setState(() => _quantity++),
-                icon: const Icon(Icons.add, size: 18),
-                color: primaryDark,
+                onPressed: _quantity < maxStock
+                    ? () => setState(() => _quantity++)
+                    : null,
+                icon: Icon(Icons.add,
+                    size: 18,
+                    color: _quantity < maxStock
+                        ? primaryDark
+                        : Colors.grey[300]),
               ),
             ],
           ),
         ),
+        if (maxStock > 0 && maxStock <= 10) ...[
+          const SizedBox(width: 8),
+          Text('/ $maxStock',
+              style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        ],
       ],
     );
   }
+
+  // ── Infos produit ─────────────────────────────────────────────────────────
 
   Widget _buildProductInfo() {
     final product  = widget.product;
     final variants = (product is ProductModel)
         ? product.variants
         : <ProductVariant>[];
-    final hasVariants = variants.isNotEmpty;
+    final hasVariants  = variants.isNotEmpty;
     final canAddToCart = product.stock > 0 &&
         (!hasVariants || _selectedSize != null);
+
+    // Détection catégorie document/licence
+    final categoryName = (product is ProductModel)
+        ? (product.categoryName ?? '').toLowerCase()
+        : '';
+    final isDocument = categoryName.contains('licence') ||
+        categoryName.contains('document') ||
+        categoryName.contains('inscription') ||
+        categoryName.contains('frais');
+
+    // Stock max
+    int maxStock = product.stock as int;
+    if (hasVariants && _selectedSize != null) {
+      final variant = variants.firstWhere(
+          (v) => v.size == _selectedSize,
+          orElse: () => variants.first);
+      maxStock = variant.stock;
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -494,51 +547,73 @@ Widget _buildAppBar() {
           const SizedBox(height: 24),
         ],
 
-        // ── Taille ──
-        _buildSizeSelector(variants),
+        // ── Taille (cachée pour documents) ──
+        if (!isDocument) _buildSizeSelector(variants),
 
-        // ── Quantité ──
-        _buildQuantitySelector(),
-        const SizedBox(height: 16),
+        // ── Quantité (cachée pour documents) ──
+        if (!isDocument) ...[
+          _buildQuantitySelectorWithMax(maxStock),
+          const SizedBox(height: 16),
+        ],
 
-        // ── Bouton Ajouter au panier ──
+        // ── Bouton principal ──
         Row(
           children: [
             Expanded(
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor:
-                      canAddToCart ? primaryDark : Colors.grey[400],
+                  backgroundColor: isDocument
+                      ? const Color(0xFF185FA5)
+                      : canAddToCart
+                          ? primaryDark
+                          : Colors.grey[400],
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
-               onPressed: canAddToCart ? () async {
-  final cartCtrl = Get.put(CartController());
-  
-  String? variantId;
-  if (_selectedSize != null) {
-    final variants = (product is ProductModel) 
-        ? product.variants 
-        : <ProductVariant>[];
-    final variant = variants.firstWhere((v) => v.size == _selectedSize);
-    variantId = variant.id;
-  }
-  
-  await cartCtrl.addItem(
-    product.id,
-    _quantity,
-    variantId: variantId,
-  );
-} : null,
-                icon: const Icon(Icons.add_shopping_cart,
-                    color: Colors.white, size: 18),
+                onPressed: isDocument
+                    ? () {
+                        Get.snackbar(
+                          'Information',
+                          'Pour vous inscrire, contactez la FFLDA directement.',
+                          backgroundColor: const Color(0xFF185FA5),
+                          colorText: Colors.white,
+                          snackPosition: SnackPosition.BOTTOM,
+                          margin: const EdgeInsets.all(16),
+                          duration: const Duration(seconds: 4),
+                        );
+                      }
+                    : canAddToCart
+                        ? () async {
+                            final cartCtrl = Get.put(CartController());
+                            String? variantId;
+                            if (_selectedSize != null) {
+                              final v = variants.firstWhere(
+                                  (v) => v.size == _selectedSize);
+                              variantId = v.id;
+                            }
+                            await cartCtrl.addItem(
+                              product.id,
+                              _quantity,
+                              variantId: variantId,
+                            );
+                          }
+                        : null,
+                icon: Icon(
+                  isDocument
+                      ? Icons.info_outline
+                      : Icons.add_shopping_cart,
+                  color: Colors.white,
+                  size: 18,
+                ),
                 label: Text(
-                  product.stock <= 0
-                      ? 'Indisponible'
-                      : hasVariants && _selectedSize == null
-                          ? 'Choisir une taille'
-                          : 'Ajouter au panier',
+                  isDocument
+                      ? 'S\'inscrire / Contacter la FFLDA'
+                      : product.stock <= 0
+                          ? 'Indisponible'
+                          : hasVariants && _selectedSize == null
+                              ? 'Choisir une taille'
+                              : 'Ajouter au panier',
                   style: const TextStyle(
                       color: Colors.white, fontWeight: FontWeight.w600),
                 ),
@@ -546,8 +621,7 @@ Widget _buildAppBar() {
             ),
             const SizedBox(width: 10),
             Container(
-              width: 50,
-              height: 50,
+              width: 50, height: 50,
               decoration: BoxDecoration(
                 border: Border.all(color: const Color(0xFFE0E0E0)),
                 borderRadius: BorderRadius.circular(10),
@@ -561,21 +635,28 @@ Widget _buildAppBar() {
         const Divider(),
         const SizedBox(height: 16),
         Row(
-          children: const [
-            Icon(Icons.local_shipping_outlined, color: Colors.grey, size: 18),
-            SizedBox(width: 8),
-            Text('Livraison 2-4 jours',
-                style: TextStyle(fontSize: 13, color: Colors.grey)),
-            SizedBox(width: 24),
-            Icon(Icons.replay_outlined, color: Colors.grey, size: 18),
-            SizedBox(width: 8),
-            Text('Retours sous 14 jours',
-                style: TextStyle(fontSize: 13, color: Colors.grey)),
+          children: [
+            const Icon(Icons.local_shipping_outlined,
+                color: Colors.grey, size: 18),
+            const SizedBox(width: 8),
+            Text(
+              isDocument ? 'Traitement sous 48h' : 'Livraison 2-4 jours',
+              style: const TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+            const SizedBox(width: 24),
+            const Icon(Icons.replay_outlined, color: Colors.grey, size: 18),
+            const SizedBox(width: 8),
+            Text(
+              isDocument ? 'Non remboursable' : 'Retours sous 14 jours',
+              style: const TextStyle(fontSize: 13, color: Colors.grey),
+            ),
           ],
         ),
       ],
     );
   }
+
+  // ── Statut stock ──────────────────────────────────────────────────────────
 
   Widget _buildStockStatus(int stock) {
     if (stock <= 0) {
@@ -591,8 +672,7 @@ Widget _buildAppBar() {
         const Icon(Icons.error_outline, color: Color(0xFFBA7517), size: 16),
         const SizedBox(width: 4),
         Text('Stock limité ($stock restants)',
-            style:
-                const TextStyle(fontSize: 13, color: Color(0xFFBA7517))),
+            style: const TextStyle(fontSize: 13, color: Color(0xFFBA7517))),
       ]);
     }
     return Row(children: const [
@@ -602,6 +682,8 @@ Widget _buildAppBar() {
           style: TextStyle(fontSize: 13, color: Color(0xFF3B6D11))),
     ]);
   }
+
+  // ── Distribution des avis ─────────────────────────────────────────────────
 
   Widget _buildRatingDistribution() {
     final dist  = _ratingDistribution;
@@ -630,8 +712,8 @@ Widget _buildAppBar() {
                 _buildStars(_averageRating, size: 17),
                 const SizedBox(height: 4),
                 Text('Basé sur $_reviewCount avis',
-                    style:
-                        const TextStyle(fontSize: 13, color: Colors.grey)),
+                    style: const TextStyle(
+                        fontSize: 13, color: Colors.grey)),
               ],
             ),
           ],
@@ -688,13 +770,14 @@ Widget _buildAppBar() {
             icon: const Icon(Icons.rate_review_outlined,
                 color: Color(0xFF185FA5), size: 18),
             label: const Text('Donner mon avis',
-                style:
-                    TextStyle(color: Color(0xFF185FA5), fontSize: 13)),
+                style: TextStyle(color: Color(0xFF185FA5), fontSize: 13)),
           ),
         ),
       ],
     );
   }
+
+  // ── Carte avis ────────────────────────────────────────────────────────────
 
   Widget _buildReviewCard(ReviewModel review) {
     final initials = review.userName.trim().isNotEmpty
@@ -795,6 +878,8 @@ Widget _buildAppBar() {
     return Column(
         children: _reviews.map((r) => _buildReviewCard(r)).toList());
   }
+
+  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
