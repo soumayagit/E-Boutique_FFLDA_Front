@@ -124,6 +124,10 @@ class AuthController extends GetxController {
         final auth  = AuthModel.fromJson(jsonDecode(response.body));
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('access_token', auth.accessToken);
+        await prefs.setString('user_role',    auth.role);        
+await prefs.setString('user_firstName', auth.firstName); 
+await prefs.setString('user_lastName',  auth.lastName);  
+await prefs.setString('user_email',     auth.email);     
 
         final userController = Get.put(UserController(), permanent: true);
         userController.setToken(auth.accessToken);
@@ -136,6 +140,7 @@ class AuthController extends GetxController {
           margin: const EdgeInsets.all(16),
           borderRadius: 8,
         );
+await userController.getProfile();
 
         // Navigation vers la home
         Get.offAllNamed('/home');
