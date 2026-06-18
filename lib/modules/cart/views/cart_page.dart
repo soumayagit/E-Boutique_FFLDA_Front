@@ -123,25 +123,29 @@ class CartPage extends GetView<CartController> {
       ),
     );
   }
-
-  Widget _buildCart(CartModel cart) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ...cart.items.map((item) => _buildCartItem(item)),
-          const SizedBox(height: 8),
-          _buildSummary(cart),
-          const SizedBox(height: 12),
-          _buildCheckoutButton(),
-          const SizedBox(height: 8),
-          _buildClearButton(),
-          const SizedBox(height: 24),
-        ],
+Widget _buildCart(CartModel cart) {
+  return SingleChildScrollView(
+    padding: const EdgeInsets.all(16),
+    child: Center( // ← ajouter
+      child: ConstrainedBox( // ← ajouter
+        constraints: const BoxConstraints(maxWidth: 800), // ← largeur max
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ...cart.items.map((item) => _buildCartItem(item)),
+            const SizedBox(height: 8),
+            _buildSummary(cart),
+            const SizedBox(height: 12),
+            _buildCheckoutButton(),
+            const SizedBox(height: 8),
+            _buildClearButton(),
+            const SizedBox(height: 24),
+          ],
+        ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildCartItem(CartItemModel item) {
     return Container(
@@ -259,40 +263,85 @@ class CartPage extends GetView<CartController> {
     );
   }
 
-  Widget _buildSummary(CartModel cart) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8F9FA),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
-      ),
-      child: Column(
-        children: [
-          _buildSummaryRow('Sous-total', '${cart.total.toStringAsFixed(2)} €'),
-          const SizedBox(height: 8),
-          _buildSummaryRow(
-              'Livraison', '${cart.shippingCost.toStringAsFixed(2)} €'),
-          const Divider(height: 20, thickness: 0.5),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Total',
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: primaryDark)),
-              Text('${cart.totalWithShipping.toStringAsFixed(2)} €',
-                  style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: primaryRed)),
-            ],
+Widget _buildSummary(CartModel cart) {
+  final totalTVA = cart.totalWithShipping * 0.20 / 1.20;
+
+  return Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xFFF0F0F0)),
+    ),
+    child: Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Sous-total',
+                style: TextStyle(
+                    fontSize: 15, color: Colors.grey)),
+            Text('${cart.total.toStringAsFixed(2)} €',
+                style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: primaryDark)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Livraison',
+                style: TextStyle(fontSize: 15, color: Colors.grey)),
+            Text('${cart.shippingCost.toStringAsFixed(2)} €',
+                style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: primaryDark)),
+          ],
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 14),
+          child: Divider(height: 1, thickness: 0.5),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Total TTC',
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: primaryDark)),
+            Text('${cart.totalWithShipping.toStringAsFixed(2)} €',
+                style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: primaryRed)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+              horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8F9FA),
+            borderRadius: BorderRadius.circular(8),
           ),
-        ],
-      ),
-    );
-  }
+          child: Text(
+            'dont TVA 20% : ${totalTVA.toStringAsFixed(2)} €',
+            style: const TextStyle(
+                fontSize: 13,
+                color: Colors.grey,
+                fontStyle: FontStyle.italic),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
   Widget _buildSummaryRow(String label, String value) {
     return Row(
