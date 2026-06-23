@@ -2,8 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'app/app_pages.dart';
+import 'package:flutter_stripe/flutter_stripe.dart'; // ← ajout
 
-void main() {
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  
+//  Stripe.publishableKey = 'pk_test_51Tku0HDonmrfcXrQ88JnGmmcmauRXnbeKONF0Ld8Zm6lQBZ5LuqyVUZLySWwdU44JrRizxFUhTkV2ywRlPeUSInT00Viy0bFPq'; 
+ // await Stripe.instance.applySettings();
   runApp(const MyApp());
 }
 

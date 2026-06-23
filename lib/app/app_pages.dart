@@ -21,6 +21,12 @@ import '../modules/cart/bindings/cart_binding.dart';
 import '../modules/orders/views/checkout_page.dart';
 import '../modules/orders/bindings/checkout_binding.dart';
 import '../modules/orders/views/orders_page.dart';
+import '../modules/payment/views/payment_view.dart';        // ← ajout
+import '../modules/payment/bindings/payment_binding.dart';  // ← ajout
+import '../modules/payment/views/payment_success_view.dart';
+import '../modules/payment/views/paypal_login_view.dart';
+import '../modules/payment/views/paypal_confirm_view.dart';
+import '../modules/payment/views/payment_cancel_view.dart';
 
 abstract class AppPages {
   static const initial = '/login';
@@ -66,32 +72,53 @@ abstract class AppPages {
       binding: ProductBinding(),
     ),
     GetPage(
-  name: '/admin/products/add',
-  page: () => const AddProductPage(),
-  binding: AddProductBinding(),
-),
-GetPage(
-  name: '/admin/categories/add',
-  page: () => const AddCategoryPage(),
-  binding: AddCategoryBinding(),
-),
-GetPage(
-  name: '/cart',
-  page: () => const CartPage(),
-  binding: CartBinding(),
+      name: '/admin/products/add',
+      page: () => const AddProductPage(),
+      binding: AddProductBinding(),
+    ),
+    GetPage(
+      name: '/admin/categories/add',
+      page: () => const AddCategoryPage(),
+      binding: AddCategoryBinding(),
+    ),
+    GetPage(
+      name: '/cart',
+      page: () => const CartPage(),
+      binding: CartBinding(),
+    ),
+    GetPage(
+      name: '/checkout',
+      page: () => const CheckoutPage(),
+      binding: CheckoutBinding(),
+    ),
+    GetPage(
+      name: '/orders',
+      page: () => OrdersPage(
+        isAdmin: Get.arguments?['isAdmin'] ?? true,
+      ),
+    ),
+    GetPage(                                   // ← ajout
+      name: '/payment',
+      page: () => const PaymentView(),
+      binding: PaymentBinding(),
+    ),
+    GetPage(
+  name: '/payment-success',
+  page: () => const PaymentSuccessView(),
 ),
 
+// Dans la liste routes :
 GetPage(
-  name: '/checkout',
-  page: () => const CheckoutPage(),
-  binding: CheckoutBinding(),
+  name: '/paypal-login',
+  page: () => const PaypalLoginView(),
 ),
 GetPage(
-  name: '/orders',
-  page: () => OrdersPage(
-    isAdmin: Get.arguments?['isAdmin'] ?? true
-  ),
+  name: '/paypal-confirm',
+  page: () => const PaypalConfirmView(),
+),
+GetPage(
+  name: '/payment-cancel',
+  page: () => const PaymentCancelView(),
 ),
   ];
-  
 }

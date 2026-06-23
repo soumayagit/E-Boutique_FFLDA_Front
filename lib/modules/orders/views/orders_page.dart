@@ -3,77 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/order_model.dart';
 
 const String kOrdersApiUrl = 'http://localhost:3000/api/v1';
 
 // ── Modèles ───────────────────────────────────────────────────────────────────
 
-class OrderModel {
-  final String id;
-  final String status;
-  final String paymentStatus;
-  final double total;
-  final double shippingCost;
-  final DateTime createdAt;
-  final List<OrderItemModel> items;
-  final OrderAddress address;
-  final String? customerName;
-
-  OrderModel({
-    required this.id,
-    required this.status,
-    required this.paymentStatus,
-    required this.total,
-    required this.shippingCost,
-    required this.createdAt,
-    required this.items,
-    required this.address,
-    this.customerName,
-  });
-
-  factory OrderModel.fromJson(Map<String, dynamic> json) => OrderModel(
-        id:            json['id'],
-        status:        json['status'],
-        paymentStatus: json['paymentStatus'] ?? 'PENDING',
-        total:         double.parse(json['total'].toString()),
-        shippingCost:  double.parse(json['shippingCost'].toString()),
-        createdAt:     DateTime.parse(json['createdAt']),
-        items:         (json['items'] as List<dynamic>? ?? [])
-            .map((i) => OrderItemModel.fromJson(i))
-            .toList(),
-        address:      OrderAddress.fromJson(json['address'] ?? {}),
-        customerName: json['user'] != null
-            ? '${json['user']['firstName']} ${json['user']['lastName']}'
-            : null,
-      );
-}
-
-class OrderItemModel {
-  final String id;
-  final String productName;
-  final String? size;
-  final double price;
-  final int quantity;
-  final double subtotal;
-
-  OrderItemModel({
-    required this.id,
-    required this.productName,
-    this.size,
-    required this.price,
-    required this.quantity,
-    required this.subtotal,
-  });
-
-  factory OrderItemModel.fromJson(Map<String, dynamic> json) => OrderItemModel(
-        id:          json['id'],
-        productName: json['productName'],
-        size:        json['size'],
-        price:       double.parse(json['price'].toString()),
-        quantity:    json['quantity'],
-        subtotal:    double.parse(json['subtotal'].toString()),
-      );
-}
 
 class OrderAddress {
   final String firstName;
@@ -190,7 +125,7 @@ class OrdersController extends GetxController {
       o.status != 'DELIVERED' && o.status != 'CANCELLED').length;
 }
 
-// ── Helpers statut ────────────────────────────────────────────────────────────
+// ── Helpers statut commande ───────────────────────────────────────────────────
 
 Color statusColor(String status) {
   switch (status) {
@@ -233,6 +168,59 @@ String statusLabel(String status) {
   }
 }
 
+// ── Helpers paiement ──────────────────────────────────────────────────────────
+
+String paymentMethodLabel(String method) {
+  switch (method) {
+    case 'paypal': return 'PayPal';
+    case 'cod':    return 'À la livraison';
+    case 'card':   return 'Carte bancaire';
+    default:       return method;
+  }
+}
+
+IconData paymentMethodIcon(String method) {
+  switch (method) {
+    case 'paypal': return Icons.account_balance_wallet_outlined;
+    case 'cod':    return Icons.local_shipping_outlined;
+    case 'card':   return Icons.credit_card_outlined;
+    default:       return Icons.payment_outlined;
+  }
+}
+
+String paymentStatusLabel(String status) {
+  switch (status) {
+    case 'PENDING':   return 'En attente';
+    case 'SIMULATED': return 'Simulé (test)';
+    case 'PAID':      return 'Payé';
+    case 'FAILED':    return 'Échoué';
+    case 'REFUNDED':  return 'Remboursé';
+    default:          return status;
+  }
+}
+
+Color paymentStatusColor(String status) {
+  switch (status) {
+    case 'PAID':      return const Color(0xFF085041);
+    case 'PENDING':   return const Color(0xFFBA7517);
+    case 'SIMULATED': return const Color(0xFF185FA5);
+    case 'FAILED':    return const Color(0xFFA32D2D);
+    case 'REFUNDED':  return const Color(0xFF5F5E5A);
+    default:          return const Color(0xFF5F5E5A);
+  }
+}
+
+Color paymentStatusBg(String status) {
+  switch (status) {
+    case 'PAID':      return const Color(0xFFE1F5EE);
+    case 'PENDING':   return const Color(0xFFFAEEDA);
+    case 'SIMULATED': return const Color(0xFFE6F1FB);
+    case 'FAILED':    return const Color(0xFFFCEBEB);
+    case 'REFUNDED':  return const Color(0xFFF1EFE8);
+    default:          return const Color(0xFFF1EFE8);
+  }
+}
+
 String formatDate(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
@@ -252,21 +240,20 @@ class _OrdersPageState extends State<OrdersPage> {
 
   late final OrdersController controller;
 
-@override
-void initState() {
-  super.initState();
-  // Utilise find ou put selon si déjà existant
-  controller = Get.isRegistered<OrdersController>()
-      ? Get.find<OrdersController>()
-      : Get.put(OrdersController());
-  controller.loadOrders(isAdmin: widget.isAdmin); // ← recharge toujours
-}
+  @override
+  void initState() {
+    super.initState();
+    controller = Get.isRegistered<OrdersController>()
+        ? Get.find<OrdersController>()
+        : Get.put(OrdersController());
+    controller.loadOrders(isAdmin: widget.isAdmin);
+  }
 
-@override
-void dispose() {
-  // Ne pas supprimer le controller au retour
-  super.dispose();
-}
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -305,26 +292,27 @@ void dispose() {
                   );
                 }
                 if (controller.orders.isEmpty) return _buildEmpty();
-               return RefreshIndicator(
-  onRefresh: () => controller.loadOrders(isAdmin: widget.isAdmin),
-  child: SingleChildScrollView(
-    physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(16),
-    child: Center( // ← ajouter
-      child: ConstrainedBox( // ← ajouter
-        constraints: const BoxConstraints(maxWidth: 900), // ← largeur max
-        child: Column(
-          children: [
-            _buildStats(),
-            const SizedBox(height: 16),
-            ...controller.orders
-                .map((o) => _buildOrderCard(o, context)),
-          ],
-        ),
-      ),
-    ),
-  ),
-);
+                return RefreshIndicator(
+                  onRefresh: () =>
+                      controller.loadOrders(isAdmin: widget.isAdmin),
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 900),
+                        child: Column(
+                          children: [
+                            _buildStats(),
+                            const SizedBox(height: 16),
+                            ...controller.orders
+                                .map((o) => _buildOrderCard(o, context)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
               }),
             ),
           ],
@@ -340,7 +328,7 @@ void dispose() {
       child: Row(
         children: [
           GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
+            onTap: () => Navigator.of(context).pop(),
             child: const Icon(Icons.arrow_back,
                 color: Colors.white, size: 22),
           ),
@@ -500,6 +488,32 @@ void dispose() {
                                 fontWeight: FontWeight.w600,
                                 color: color)),
                       ),
+                      const SizedBox(width: 6),
+                      // Badge méthode paiement
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: paymentStatusBg(order.paymentStatus),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(paymentMethodIcon(order.paymentMethod),
+                                size: 11,
+                                color: paymentStatusColor(order.paymentStatus)),
+                            const SizedBox(width: 4),
+                            Text(
+                              paymentMethodLabel(order.paymentMethod),
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: paymentStatusColor(order.paymentStatus)),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 4),
@@ -614,27 +628,29 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           children: [
             _buildAppBar(),
             Expanded(
-  child: SingleChildScrollView(
-    padding: const EdgeInsets.all(16),
-    child: Center( // ← ajouter
-      child: ConstrainedBox( // ← ajouter
-        constraints: const BoxConstraints(maxWidth: 800),
-        child: Column(
-          children: [
-            _buildStatusCard(),
-            const SizedBox(height: 12),
-            _buildItemsCard(),
-            const SizedBox(height: 12),
-            _buildAddressCard(),
-            const SizedBox(height: 12),
-            _buildTotalCard(),
-            const SizedBox(height: 24),
-          ],
-        ),
-      ),
-    ),
-  ),
-),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 800),
+                    child: Column(
+                      children: [
+                        _buildStatusCard(),
+                        const SizedBox(height: 12),
+                        _buildItemsCard(),
+                        const SizedBox(height: 12),
+                        _buildAddressCard(),
+                        const SizedBox(height: 12),
+                        _buildPaymentCard(), // ← ajout
+                        const SizedBox(height: 12),
+                        _buildTotalCard(),
+                        const SizedBox(height: 24),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -648,7 +664,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       child: Row(
         children: [
           GestureDetector(
-             onTap: () => Navigator.of(context).pop(),
+            onTap: () => Navigator.of(context).pop(),
             child: const Icon(Icons.arrow_back,
                 color: Colors.white, size: 22),
           ),
@@ -720,8 +736,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           ),
           const SizedBox(height: 16),
           _buildTimeline(),
-
-          // ── Section admin : changer statut ──
           if (widget.isAdmin) ...[
             const SizedBox(height: 16),
             const Divider(height: 1, thickness: 0.5),
@@ -751,7 +765,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                       _buildStatusBtn('CONFIRMED', 'Confirmée'),
                       _buildStatusBtn('SHIPPED',   'Expédiée'),
                       _buildStatusBtn('DELIVERED', 'Livrée'),
-                      _buildStatusBtn('CANCELLED', 'Annulée', isCancel: true),
+                      _buildStatusBtn('CANCELLED', 'Annulée',
+                          isCancel: true),
                     ],
                   ),
           ],
@@ -798,8 +813,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   }
 
   Widget _buildTimeline() {
-    final statuses = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'];
-    final labels   = ['En attente', 'Confirmée', 'Expédiée', 'Livrée'];
+    final statuses     = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED'];
+    final labels       = ['En attente', 'Confirmée', 'Expédiée', 'Livrée'];
     final currentIndex = currentStatus == 'CANCELLED'
         ? 0
         : statuses.indexOf(currentStatus);
@@ -839,8 +854,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     : Text('${stepIndex + 1}',
                         style: TextStyle(
                             fontSize: 11,
-                            color:
-                                isActive ? Colors.white : Colors.grey,
+                            color: isActive ? Colors.white : Colors.grey,
                             fontWeight: FontWeight.w600)),
               ),
             ),
@@ -848,9 +862,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             Text(labels[stepIndex],
                 style: TextStyle(
                     fontSize: 10,
-                    color: isDone || isActive
-                        ? primaryDark
-                        : Colors.grey,
+                    color: isDone || isActive ? primaryDark : Colors.grey,
                     fontWeight: isDone || isActive
                         ? FontWeight.w600
                         : FontWeight.normal)),
@@ -983,56 +995,213 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     );
   }
 
-Widget _buildTotalCard() {
-  final totalTVA = widget.order.total * 0.20 / 1.20;
+  Widget _buildPaymentCard() {
+    final method   = widget.order.paymentMethod;
+    final pmStatus = widget.order.paymentStatus;
+    final pColor   = paymentStatusColor(pmStatus);
+    final pBg      = paymentStatusBg(pmStatus);
 
-  return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFF0F0F0)),
-    ),
-    child: Column(
-      children: [
-        _buildRow('Sous-total',
-            '${(widget.order.total - widget.order.shippingCost).toStringAsFixed(2)} €'),
-        const SizedBox(height: 8),
-        _buildRow('Livraison',
-            '${widget.order.shippingCost.toStringAsFixed(2)} €'),
-        const Divider(height: 20, thickness: 0.5),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text('Total TTC',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: primaryDark)),
-            Text('${widget.order.total.toStringAsFixed(2)} €',
-                style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: primaryRed)),
-          ],
-        ),
-        const SizedBox(height: 6),
-        // ← Une seule ligne TVA discrète
-        Align(
-          alignment: Alignment.centerRight,
-          child: Text(
-            'dont TVA 20% : ${totalTVA.toStringAsFixed(2)} €',
-            style: const TextStyle(
-                fontSize: 11,
-                color: Colors.grey,
-                fontStyle: FontStyle.italic),
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFF0F0F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Paiement',
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: primaryDark)),
+          const SizedBox(height: 14),
+
+          Row(
+            children: [
+              Container(
+                width: 40, height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEF1F8),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(paymentMethodIcon(method),
+                    color: primaryDark, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Méthode',
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey)),
+                    Text(paymentMethodLabel(method),
+                        style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: primaryDark)),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: pBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  paymentStatusLabel(pmStatus),
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: pColor),
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
-    ),
-  );
-}
+
+          // Message COD
+          if (method == 'cod') ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8E7),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: const Color(0xFFBA7517).withOpacity(0.3)),
+              ),
+              child: Row(
+                children: const [
+                  Icon(Icons.info_outline,
+                      color: Color(0xFFBA7517), size: 16),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Le client paiera en espèces à la réception.',
+                      style: TextStyle(
+                          fontSize: 12, color: Color(0xFFBA7517)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // Message PayPal simulé
+          if (method == 'paypal') ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE6F1FB),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: const Color(0xFF185FA5).withOpacity(0.3)),
+              ),
+              child: Row(
+                children: const [
+                  Icon(Icons.info_outline,
+                      color: Color(0xFF185FA5), size: 16),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Paiement PayPal simulé — Sandbox V2.',
+                      style: TextStyle(
+                          fontSize: 12, color: Color(0xFF185FA5)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // Message Stripe simulé
+          if (method == 'card') ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF8E7),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: const Color(0xFFBA7517).withOpacity(0.3)),
+              ),
+              child: Row(
+                children: const [
+                  Icon(Icons.construction_outlined,
+                      color: Color(0xFFBA7517), size: 16),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Paiement Stripe simulé — intégration réelle prévue en V2.',
+                      style: TextStyle(
+                          fontSize: 12, color: Color(0xFFBA7517)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTotalCard() {
+    final totalTVA = widget.order.total * 0.20 / 1.20;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFF0F0F0)),
+      ),
+      child: Column(
+        children: [
+          _buildRow('Sous-total',
+              '${(widget.order.total - widget.order.shippingCost).toStringAsFixed(2)} €'),
+          const SizedBox(height: 8),
+          _buildRow('Livraison',
+              '${widget.order.shippingCost.toStringAsFixed(2)} €'),
+          const Divider(height: 20, thickness: 0.5),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Total TTC',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: primaryDark)),
+              Text('${widget.order.total.toStringAsFixed(2)} €',
+                  style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: primaryRed)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              'dont TVA 20% : ${totalTVA.toStringAsFixed(2)} €',
+              style: const TextStyle(
+                  fontSize: 11,
+                  color: Colors.grey,
+                  fontStyle: FontStyle.italic),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRow(String label, String value) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,

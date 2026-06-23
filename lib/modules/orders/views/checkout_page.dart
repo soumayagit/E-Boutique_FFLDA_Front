@@ -1,76 +1,32 @@
+// ── IMPORTS EN HAUT ───────────────────────────────────────────────────────────
+import 'dart:html' as html;
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/order_model.dart';
 
 const String kCheckoutApiUrl = 'http://localhost:3000/api/v1';
 
 // ── Modèles ───────────────────────────────────────────────────────────────────
 
-class OrderModel {
-  final String id;
-  final String status;
-  final double total;
-  final double shippingCost;
-  final DateTime createdAt;
-  final List<OrderItemModel> items;
 
-  OrderModel({
-    required this.id,
-    required this.status,
-    required this.total,
-    required this.shippingCost,
-    required this.createdAt,
-    required this.items,
-  });
 
-  factory OrderModel.fromJson(Map<String, dynamic> json) => OrderModel(
-        id:           json['id'],
-        status:       json['status'],
-        total:        double.parse(json['total'].toString()),
-        shippingCost: double.parse(json['shippingCost'].toString()),
-        createdAt:    DateTime.parse(json['createdAt']),
-        items:        (json['items'] as List<dynamic>? ?? [])
-            .map((i) => OrderItemModel.fromJson(i))
-            .toList(),
-      );
-}
+// ── Enum méthode de paiement ──────────────────────────────────────────────────
 
-class OrderItemModel {
-  final String id;
-  final String productName;
-  final String? size;
-  final double price;
-  final int quantity;
-  final double subtotal;
-
-  OrderItemModel({
-    required this.id,
-    required this.productName,
-    this.size,
-    required this.price,
-    required this.quantity,
-    required this.subtotal,
-  });
-
-  factory OrderItemModel.fromJson(Map<String, dynamic> json) => OrderItemModel(
-        id:          json['id'],
-        productName: json['productName'],
-        size:        json['size'],
-        price:       double.parse(json['price'].toString()),
-        quantity:    json['quantity'],
-        subtotal:    double.parse(json['subtotal'].toString()),
-      );
-}
+enum PaymentMethod { card, paypal, cod }
 
 // ── Controller ────────────────────────────────────────────────────────────────
 
 class CheckoutController extends GetxController {
-  final step      = 1.obs;
-  final isLoading = false.obs;
-  final error     = ''.obs;
-  final order     = Rxn<OrderModel>();
+  bool _orderCreated = false; // ← ajout
+
+  final step          = 1.obs;
+  final isLoading     = false.obs;
+  final error         = ''.obs;
+  final order         = Rxn<OrderModel>();
+  final paymentMethod = PaymentMethod.card.obs;
 
   final firstNameCtrl  = TextEditingController();
   final lastNameCtrl   = TextEditingController();
@@ -104,7 +60,8 @@ class CheckoutController extends GetxController {
     }
     if (phoneCtrl.text.trim().isNotEmpty) {
       final phoneRegex = RegExp(r'^(\+33|0)[1-9](\d{8})$');
-      if (!phoneRegex.hasMatch(phoneCtrl.text.trim().replaceAll(' ', ''))) {
+      if (!phoneRegex.hasMatch(
+          phoneCtrl.text.trim().replaceAll(' ', ''))) {
         error.value = 'Numéro invalide (ex: +33612345678 ou 0612345678)';
         return false;
       }
@@ -116,22 +73,121 @@ class CheckoutController extends GetxController {
   void goToPayment() {
     if (validateAddress()) step.value = 2;
   }
-
-  void goBack() {
-   if (step.value == 3) {
-    // Étape confirmation → retour à la boutique
+void goBack() {
+  _orderCreated = false;
+  if (step.value == 3) {
     Get.offAllNamed('/home');
   } else if (step.value == 2) {
-    // Étape paiement → retour à l'adresse
-    step.value = 1;
+    step.value = 1; // ← retour à l'étape adresse
   } else {
-    // Étape adresse → retour à la page précédente
-    Get.back();
+    // Étape 1 → retour au panier
+    Get.offAllNamed('/cart');
   }
+}
+
+  String get payBtnLabel {
+    switch (paymentMethod.value) {
+      case PaymentMethod.paypal: return 'Continuer vers PayPal';
+      case PaymentMethod.cod:    return 'Confirmer la commande';
+      default:                   return 'Confirmer la commande';
+    }
   }
 
-  // V1 : paiement simulé — pas de validation carte
   Future<void> placeOrder() async {
+    switch (paymentMethod.value) {
+      case PaymentMethod.paypal:
+        await _processPaypalOrder();
+        break;
+      case PaymentMethod.card:
+      case PaymentMethod.cod:
+      default:
+        await _processNormalOrder();
+        break;
+    }
+  }
+
+Future<void> _processPaypalOrder() async {
+  // Protection double clic
+  if (_orderCreated) {
+    step.value = 3;
+    return;
+  }
+  
+  isLoading.value = true;
+  error.value     = '';
+  try {
+    final token = await _getToken();
+
+    final orderResponse = await http.post(
+      Uri.parse('$kCheckoutApiUrl/orders'),
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'firstName':     'Client',
+        'lastName':      'Test',
+        'address':       'Adresse test',
+        'city':          'Paris',
+        'postalCode':    '75001',
+        'paymentMethod': 'paypal',
+      }),
+    );
+
+    if (orderResponse.statusCode != 200 &&
+        orderResponse.statusCode != 201) {
+      final body  = jsonDecode(orderResponse.body);
+      error.value = body['message'] is List
+          ? (body['message'] as List).join(', ')
+          : body['message'] ?? 'Erreur commande';
+      return;
+    }
+
+    _orderCreated = true; // ← marque comme créée
+    order.value = OrderModel.fromJson(jsonDecode(orderResponse.body));
+
+    final paypalResponse = await http.post(
+      Uri.parse('$kCheckoutApiUrl/payment/paypal/create-order'),
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'amount':   order.value!.total,
+        'currency': 'EUR',
+        'orderId':  order.value!.id,
+      }),
+    );
+
+    if (paypalResponse.statusCode != 200 &&
+        paypalResponse.statusCode != 201) {
+      error.value = 'Erreur PayPal: ${paypalResponse.body}';
+      return;
+    }
+
+    final paypalData =
+        jsonDecode(paypalResponse.body) as Map<String, dynamic>;
+
+    if (paypalData['simulated'] == true) {
+     Get.toNamed('/paypal-login', arguments: {
+    'amount':  order.value!.total,
+    'orderId': order.value!.id,
+  });
+  return;
+    }
+
+    final approvalUrl = paypalData['approvalUrl'] as String?;
+    if (approvalUrl != null) {
+      html.window.location.href = approvalUrl;
+    }
+
+  } catch (e) {
+    error.value = 'Erreur: $e';
+  } finally {
+    isLoading.value = false;
+  }
+}
+  Future<void> _processNormalOrder() async {
     isLoading.value = true;
     error.value     = '';
     try {
@@ -143,13 +199,14 @@ class CheckoutController extends GetxController {
           'Authorization': 'Bearer $token',
         },
         body: jsonEncode({
-          'firstName':  firstNameCtrl.text.trim(),
-          'lastName':   lastNameCtrl.text.trim(),
-          'address':    addressCtrl.text.trim(),
-          'city':       cityCtrl.text.trim(),
-          'postalCode': postalCodeCtrl.text.trim(),
-          'phone':      phoneCtrl.text.trim(),
-          'notes':      notesCtrl.text.trim(),
+          'firstName':     firstNameCtrl.text.trim(),
+          'lastName':      lastNameCtrl.text.trim(),
+          'address':       addressCtrl.text.trim(),
+          'city':          cityCtrl.text.trim(),
+          'postalCode':    postalCodeCtrl.text.trim(),
+          'phone':         phoneCtrl.text.trim(),
+          'notes':         notesCtrl.text.trim(),
+          'paymentMethod': paymentMethod.value.name,
         }),
       );
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -235,29 +292,29 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
-  Widget _buildAppBar() {
-    return Container(
-      color: primaryDark,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: controller.goBack,
-            child: const Icon(Icons.arrow_back,
-                color: Colors.white, size: 22),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Text('Finaliser la commande',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-    );
-  }
+Widget _buildAppBar() {
+  return Container(
+    color: primaryDark,
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+    child: Row(
+      children: [
+        GestureDetector(
+          onTap: controller.goBack, // ← vérifie que c'est bien là
+          child: const Icon(Icons.arrow_back,
+              color: Colors.white, size: 22),
+        ),
+        const SizedBox(width: 14),
+        const Expanded(
+          child: Text('Finaliser la commande',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700)),
+        ),
+      ],
+    ),
+  );
+}
 
   Widget _buildStepIndicator(int currentStep) {
     return Container(
@@ -321,8 +378,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
-  // ── Étape 1 : Adresse ────────────────────────────────────────────────────
-
   Widget _buildAddressStep(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -346,8 +401,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    _buildField('Adresse *', controller.addressCtrl,
-                        '' ),
+                    _buildField('Adresse *', controller.addressCtrl, ''),
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -362,8 +416,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    _buildField('Téléphone', controller.phoneCtrl,
-                        '',
+                    _buildField('Téléphone', controller.phoneCtrl, '',
                         keyboardType: TextInputType.phone),
                     const SizedBox(height: 12),
                     _buildField('Notes (optionnel)', controller.notesCtrl,
@@ -407,8 +460,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
-  // ── Étape 2 : Paiement ───────────────────────────────────────────────────
-
   Widget _buildPaymentStep(BuildContext context) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -423,7 +474,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // ── Nom du titulaire ──
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
@@ -468,78 +518,51 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       ),
                     ),
                     const SizedBox(height: 16),
-
-                    // ── Bannière paiement simulé ──
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF0F7FF),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                            color: primaryBlue.withOpacity(0.3)),
-                      ),
-                      child: Row(
-                        children: const [
-                          Icon(Icons.info_outline,
-                              color: primaryBlue, size: 18),
-                          SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Paiement simulé — Phase de test V1.\n'
-                              'Aucune transaction réelle ne sera effectuée.',
-                              style: TextStyle(
-                                  fontSize: 13, color: primaryBlue),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // ── Champs carte optionnels ──
-                    _buildField('Numéro de carte (optionnel)',
-                        controller.cardNumberCtrl,
-                        '1234 5678 9012 3456'),
-                    const SizedBox(height: 12),
-                    Row(
+                    const Text('Choisir une méthode',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey)),
+                    const SizedBox(height: 8),
+                    Obx(() => Column(
                       children: [
-                        Expanded(child: _buildField(
-                            'Expiration (optionnel)',
-                            controller.expirationCtrl, 'MM/AA')),
-                        const SizedBox(width: 12),
-                        Expanded(child: _buildField(
-                            'CVV (optionnel)',
-                            controller.cvvCtrl, '123')),
+                        _buildPaymentMethodCard(
+                          method:     PaymentMethod.card,
+                          icon:       Icons.credit_card_outlined,
+                          title:      'Carte bancaire',
+                          subtitle:   'Visa, Mastercard · via Stripe',
+                          isSelected: controller.paymentMethod.value ==
+                              PaymentMethod.card,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildPaymentMethodCard(
+                          method:     PaymentMethod.paypal,
+                          icon:       Icons.account_balance_wallet_outlined,
+                          title:      'PayPal',
+                          subtitle:   'Compte ou carte PayPal',
+                          isSelected: controller.paymentMethod.value ==
+                              PaymentMethod.paypal,
+                        ),
+                        const SizedBox(height: 8),
+                        _buildPaymentMethodCard(
+                          method:     PaymentMethod.cod,
+                          icon:       Icons.local_shipping_outlined,
+                          title:      'Paiement à la livraison',
+                          subtitle:   'Espèces à la réception',
+                          isSelected: controller.paymentMethod.value ==
+                              PaymentMethod.cod,
+                        ),
+                        const SizedBox(height: 16),
+                        if (controller.paymentMethod.value ==
+                            PaymentMethod.card)
+                          _buildCardFields()
+                        else if (controller.paymentMethod.value ==
+                            PaymentMethod.paypal)
+                          _buildPaypalInfo()
+                        else
+                          _buildCodInfo(),
                       ],
-                    ),
-                    const SizedBox(height: 14),
-
-                    // ── Note Stripe V2 ──
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF8E7),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                            color: primaryAmber.withOpacity(0.3)),
-                      ),
-                      child: Row(
-                        children: const [
-                          Icon(Icons.construction_outlined,
-                              color: primaryAmber, size: 16),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Intégration paiement réel (Stripe) prévue en V2',
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  color: primaryAmber),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    )),
                   ],
                 ),
               ),
@@ -572,11 +595,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               color: Colors.white, strokeWidth: 2))
                       : const Icon(Icons.lock_outline,
                           color: Colors.white, size: 18),
-                  label: const Text('Confirmer la commande',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600)),
+                  label: Text(
+                    controller.isLoading.value
+                        ? 'Traitement...'
+                        : controller.payBtnLabel,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600),
+                  ),
                 ),
               )),
             ],
@@ -586,253 +613,421 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
-  // ── Étape 3 : Confirmation ───────────────────────────────────────────────
-
-// ── Étape 3 : Confirmation ── remplace _buildConfirmationStep() dans checkout_page.dart
-
-Widget _buildConfirmationStep() {
-  return SingleChildScrollView(
-    padding: const EdgeInsets.all(16),
-    child: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 700),
-        child: Column(
+  Widget _buildPaymentMethodCard({
+    required PaymentMethod method,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool isSelected,
+  }) {
+    return GestureDetector(
+      onTap: () => controller.paymentMethod.value = method,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(
+            horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? primaryRed.withOpacity(0.04)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isSelected ? primaryRed : const Color(0xFFE0E0E0),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
           children: [
-            const SizedBox(height: 24),
-
-            // Icône succès
             Container(
-              width: 72, height: 72,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: Color(0xFFE1F5EE),
+              width: 38, height: 38,
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? primaryRed.withOpacity(0.08)
+                    : const Color(0xFFF0F2F5),
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.check,
-                  color: Color(0xFF085041), size: 36),
+              child: Icon(icon,
+                  color: isSelected ? primaryRed : primaryDark,
+                  size: 20),
             ),
-            const SizedBox(height: 16),
-            const Text('Commande confirmée !',
-                style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: primaryDark)),
-            const SizedBox(height: 8),
-            Obx(() => Text(
-              'N° ${controller.order.value?.id.substring(0, 8).toUpperCase() ?? ''}',
-              style: const TextStyle(fontSize: 14, color: Colors.grey),
-            )),
-            const SizedBox(height: 4),
-            const Text(
-              'Un email de confirmation vous a été envoyé',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
-              textAlign: TextAlign.center,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: isSelected ? primaryRed : primaryDark)),
+                  Text(subtitle,
+                      style: const TextStyle(
+                          fontSize: 11, color: Colors.grey)),
+                ],
+              ),
             ),
-            const SizedBox(height: 24),
-
-            // Récapitulatif
-            Obx(() {
-              final ord = controller.order.value;
-              if (ord == null) return const SizedBox();
-
-              final totalTVA = ord.total * 0.20 / 1.20;
-
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFF0F0F0)),
+            Container(
+              width: 18, height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isSelected ? primaryRed : Colors.grey,
+                  width: 2,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Récapitulatif',
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: primaryDark)),
-                    const SizedBox(height: 14),
+              ),
+              child: isSelected
+                  ? Center(
+                      child: Container(
+                        width: 8, height: 8,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: primaryRed,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-                    // Articles
-                    ...ord.items.map((item) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              item.size != null
-                                  ? '${item.productName} (${item.size}) × ${item.quantity}'
-                                  : '${item.productName} × ${item.quantity}',
-                              style: const TextStyle(
-                                  fontSize: 14, color: Colors.grey),
+  Widget _buildCardFields() {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0F7FF),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: primaryBlue.withOpacity(0.3)),
+          ),
+          child: Row(
+            children: const [
+              Icon(Icons.info_outline, color: primaryBlue, size: 18),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Paiement simulé — Phase de test V1.\n'
+                  'Aucune transaction réelle ne sera effectuée.',
+                  style: TextStyle(fontSize: 13, color: primaryBlue),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildField('Numéro de carte (optionnel)',
+            controller.cardNumberCtrl, '1234 5678 9012 3456'),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: _buildField('Expiration (optionnel)',
+                controller.expirationCtrl, 'MM/AA')),
+            const SizedBox(width: 12),
+            Expanded(child: _buildField('CVV (optionnel)',
+                controller.cvvCtrl, '123')),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(
+              horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF8E7),
+            borderRadius: BorderRadius.circular(8),
+            border:
+                Border.all(color: primaryAmber.withOpacity(0.3)),
+          ),
+          child: Row(
+            children: const [
+              Icon(Icons.construction_outlined,
+                  color: primaryAmber, size: 16),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Intégration paiement réel (Stripe) prévue en V2',
+                  style: TextStyle(fontSize: 12, color: primaryAmber),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPaypalInfo() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0F7FF),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+            color: const Color(0xFF003087).withOpacity(0.2)),
+      ),
+      child: Column(
+        children: const [
+          Icon(Icons.account_balance_wallet_outlined,
+              color: Color(0xFF003087), size: 40),
+          SizedBox(height: 10),
+          Text('Paiement via PayPal',
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF003087))),
+          SizedBox(height: 6),
+          Text(
+            'Tu seras redirigé vers PayPal pour finaliser\n'
+            'ton paiement de façon sécurisée.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCodInfo() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8F9FA),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE0E0E0)),
+      ),
+      child: Column(
+        children: const [
+          Icon(Icons.local_shipping_outlined,
+              color: primaryDark, size: 40),
+          SizedBox(height: 10),
+          Text('Paiement à la livraison',
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: primaryDark)),
+          SizedBox(height: 6),
+          Text(
+            'Règlement en espèces directement au livreur\n'
+            'lors de la réception de ta commande.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConfirmationStep() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 700),
+          child: Column(
+            children: [
+              const SizedBox(height: 24),
+              Container(
+                width: 72, height: 72,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFFE1F5EE),
+                ),
+                child: const Icon(Icons.check,
+                    color: Color(0xFF085041), size: 36),
+              ),
+              const SizedBox(height: 16),
+              const Text('Commande confirmée !',
+                  style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: primaryDark)),
+              const SizedBox(height: 8),
+              Obx(() => Text(
+                'N° ${controller.order.value?.id.substring(0, 8).toUpperCase() ?? ''}',
+                style: const TextStyle(
+                    fontSize: 14, color: Colors.grey),
+              )),
+              const SizedBox(height: 4),
+              const Text(
+                'Un email de confirmation vous a été envoyé',
+                style: TextStyle(fontSize: 13, color: Colors.grey),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              Obx(() {
+                final ord = controller.order.value;
+                if (ord == null) return const SizedBox();
+                final totalTVA = ord.total * 0.20 / 1.20;
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border:
+                        Border.all(color: const Color(0xFFF0F0F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Récapitulatif',
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: primaryDark)),
+                      const SizedBox(height: 14),
+                      ...ord.items.map((item) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.size != null
+                                    ? '${item.productName} (${item.size}) × ${item.quantity}'
+                                    : '${item.productName} × ${item.quantity}',
+                                style: const TextStyle(
+                                    fontSize: 14,
+                                    color: Colors.grey),
+                              ),
                             ),
-                          ),
-                          Text('${item.subtotal.toStringAsFixed(2)} €',
+                            Text(
+                                '${item.subtotal.toStringAsFixed(2)} €',
+                                style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: primaryDark)),
+                          ],
+                        ),
+                      )),
+                      const Divider(height: 20, thickness: 0.5),
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Livraison',
+                              style: TextStyle(
+                                  fontSize: 14, color: Colors.grey)),
+                          Text(
+                              '${ord.shippingCost.toStringAsFixed(2)} €',
                               style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                   color: primaryDark)),
                         ],
                       ),
-                    )),
-
-                    const Divider(height: 20, thickness: 0.5),
-
-                    // Livraison
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      const Divider(height: 20, thickness: 0.5),
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Total TTC',
+                              style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  color: primaryDark)),
+                          Text('${ord.total.toStringAsFixed(2)} €',
+                              style: const TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  color: primaryRed)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          'dont TVA 20% : ${totalTVA.toStringAsFixed(2)} €',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                              fontStyle: FontStyle.italic),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8F9FA),
+                  borderRadius: BorderRadius.circular(10),
+                  border:
+                      Border.all(color: const Color(0xFFF0F0F0)),
+                ),
+                child: Row(
+                  children: const [
+                    Icon(Icons.local_shipping_outlined,
+                        color: primaryBlue, size: 20),
+                    SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Livraison',
+                        Text('Livraison estimée',
                             style: TextStyle(
-                                fontSize: 14, color: Colors.grey)),
-                        Text('${ord.shippingCost.toStringAsFixed(2)} €',
-                            style: const TextStyle(
-                                fontSize: 14,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: primaryDark)),
-                      ],
-                    ),
-
-                    const Divider(height: 20, thickness: 0.5),
-
-                    // Total TTC
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Total TTC',
+                        Text('2 à 4 jours ouvrés · Colissimo',
                             style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: primaryDark)),
-                        Text('${ord.total.toStringAsFixed(2)} €',
-                            style: const TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                color: primaryRed)),
+                                fontSize: 12, color: Colors.grey)),
                       ],
-                    ),
-
-                    // TVA discrète
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'dont TVA 20% : ${totalTVA.toStringAsFixed(2)} €',
-                        style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey,
-                            fontStyle: FontStyle.italic),
-                      ),
                     ),
                   ],
                 ),
-              );
-            }),
-
-            const SizedBox(height: 16),
-
-            // Livraison estimée
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8F9FA),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFF0F0F0)),
               ),
-              child: Row(
-                children: const [
-                  Icon(Icons.local_shipping_outlined,
-                      color: primaryBlue, size: 20),
-                  SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Livraison estimée',
-                          style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: primaryDark)),
-                      Text('2 à 4 jours ouvrés · Colissimo',
-                          style: TextStyle(
-                              fontSize: 12, color: Colors.grey)),
-                    ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: primaryDark),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Bouton voir mes commandes
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: primaryDark),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
+                  onPressed: () => Get.offAllNamed('/orders'),
+                  icon: const Icon(Icons.receipt_long_outlined,
+                      color: primaryDark, size: 20),
+                  label: const Text('Voir mes commandes',
+                      style: TextStyle(
+                          color: primaryDark,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600)),
                 ),
-                onPressed: () => Get.offAllNamed('/orders'),
-                icon: const Icon(Icons.receipt_long_outlined,
-                    color: primaryDark, size: 20),
-                label: const Text('Voir mes commandes',
-                    style: TextStyle(
-                        color: primaryDark,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600)),
               ),
-            ),
-            const SizedBox(height: 10),
-
-            // Bouton retour boutique
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryDark,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryDark,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () => Get.offAllNamed('/home'),
+                  child: const Text('Retour à la boutique',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600)),
                 ),
-                onPressed: () => Get.offAllNamed('/home'),
-                child: const Text('Retour à la boutique',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600)),
               ),
-            ),
-            const SizedBox(height: 24),
-          ],
+              const SizedBox(height: 24),
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
-
-  // ── Helpers ───────────────────────────────────────────────────────────────
-
-  Widget _buildTvaRow(String label, String value, {bool bold = false}) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label,
-            style: TextStyle(
-                fontSize: 12,
-                color: bold ? primaryDark : Colors.grey,
-                fontWeight:
-                    bold ? FontWeight.w600 : FontWeight.normal)),
-        Text(value,
-            style: TextStyle(
-                fontSize: 12,
-                color: bold ? primaryDark : Colors.grey,
-                fontWeight:
-                    bold ? FontWeight.w600 : FontWeight.normal)),
-      ],
     );
   }
 
@@ -896,7 +1091,8 @@ Widget _buildConfirmationStep() {
             controller:   ctrl,
             keyboardType: keyboardType,
             maxLines:     maxLines,
-            style: const TextStyle(fontSize: 13, color: primaryDark),
+            style: const TextStyle(
+                fontSize: 13, color: primaryDark),
             decoration: InputDecoration(
               hintText: hint,
               hintStyle: const TextStyle(

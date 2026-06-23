@@ -55,42 +55,41 @@ class CartPage extends GetView<CartController> {
     );
   }
 
-  Widget _buildAppBar() {
-    return Container(
-      color: primaryDark,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Get.back(),
-            child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Text('Mon panier',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700)),
-          ),
-          Obx(() {
-            final count = controller.itemCount;
-            if (count == 0) return const SizedBox();
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text('$count article${count > 1 ? 's' : ''}',
-                  style: const TextStyle(color: Colors.white, fontSize: 12)),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
+ Widget _buildAppBar() {
+  return Container(
+    color: primaryDark,
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+    child: Row(
+      children: [
+        GestureDetector(
+          onTap: () => Get.offAllNamed('/home'), // ← remplace Get.back()
+          child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+        ),
+        const SizedBox(width: 14),
+        const Expanded(
+          child: Text('Mon panier',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700)),
+        ),
+        Obx(() {
+          final count = controller.itemCount;
+          if (count == 0) return const SizedBox();
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text('$count article${count > 1 ? 's' : ''}',
+                style: const TextStyle(color: Colors.white, fontSize: 12)),
+          );
+        }),
+      ],
+    ),
+  );
+}
   Widget _buildEmptyCart() {
     return Center(
       child: Column(
@@ -401,8 +400,8 @@ Widget _buildCheckoutButton() {
                   child: const Text('Annuler')),
               TextButton(
                 onPressed: () {
-                  Get.back();
-                  controller.clearCart();
+                 controller.clearCart();
+    Get.offAllNamed('/home'); // ← remplace Get.back()
                 },
                 child: const Text('Vider',
                     style: TextStyle(color: Color(0xFFA32D2D))),
