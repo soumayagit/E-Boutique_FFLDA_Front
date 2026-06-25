@@ -58,8 +58,7 @@ class CartPage extends GetView<CartController> {
  Widget _buildAppBar() {
   return Container(
     color: primaryDark,
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-    child: Row(
+padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),    child: Row(
       children: [
         GestureDetector(
           onTap: () => Get.offAllNamed('/home'), // ← remplace Get.back()

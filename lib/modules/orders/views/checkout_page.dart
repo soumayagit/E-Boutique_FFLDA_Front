@@ -6,6 +6,8 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/order_model.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/foundation.dart'; // ← ajoute cette ligne
 
 const String kCheckoutApiUrl = 'http://localhost:3000/api/v1';
 
@@ -187,41 +189,117 @@ Future<void> _processPaypalOrder() async {
     isLoading.value = false;
   }
 }
-  Future<void> _processNormalOrder() async {
-    isLoading.value = true;
-    error.value     = '';
-    try {
-      final token    = await _getToken();
-      final response = await http.post(
-        Uri.parse('$kCheckoutApiUrl/orders'),
-        headers: {
-          'Content-Type':  'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({
-          'firstName':     firstNameCtrl.text.trim(),
-          'lastName':      lastNameCtrl.text.trim(),
-          'address':       addressCtrl.text.trim(),
-          'city':          cityCtrl.text.trim(),
-          'postalCode':    postalCodeCtrl.text.trim(),
-          'phone':         phoneCtrl.text.trim(),
-          'notes':         notesCtrl.text.trim(),
-          'paymentMethod': paymentMethod.value.name,
-        }),
-      );
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        order.value = OrderModel.fromJson(jsonDecode(response.body));
-        step.value  = 3;
-      } else {
-        final body  = jsonDecode(response.body);
-        error.value = body['message'] ?? 'Erreur lors de la commande';
-      }
-    } catch (e) {
-      error.value = 'Erreur de connexion';
-    } finally {
-      isLoading.value = false;
-    }
+Future<void> _processNormalOrder() async {
+  if (_orderCreated) {
+    step.value = 3;
+    return;
   }
+
+  isLoading.value = true;
+  error.value     = '';
+
+  try {
+    final token = await _getToken();
+
+    // 1. Crée la commande en DB
+    final response = await http.post(
+      Uri.parse('$kCheckoutApiUrl/orders'),
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'firstName':     firstNameCtrl.text.trim().isEmpty ? 'Client' : firstNameCtrl.text.trim(),
+        'lastName':      lastNameCtrl.text.trim().isEmpty ? 'Test' : lastNameCtrl.text.trim(),
+        'address':       addressCtrl.text.trim().isEmpty ? 'Adresse test' : addressCtrl.text.trim(),
+        'city':          cityCtrl.text.trim().isEmpty ? 'Paris' : cityCtrl.text.trim(),
+        'postalCode':    postalCodeCtrl.text.trim().isEmpty ? '75001' : postalCodeCtrl.text.trim(),
+        'phone':         phoneCtrl.text.trim(),
+        'notes':         notesCtrl.text.trim(),
+        'paymentMethod': paymentMethod.value.name,
+      }),
+    );
+
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      final body  = jsonDecode(response.body);
+      error.value = body['message'] is List
+          ? (body['message'] as List).join(', ')
+          : body['message'] ?? 'Erreur commande';
+      return;
+    }
+
+    _orderCreated = true;
+    order.value   = OrderModel.fromJson(jsonDecode(response.body));
+
+    // 2. Selon méthode
+    if (paymentMethod.value == PaymentMethod.card) {
+      await _processStripeCheckout();
+    } else {
+      // COD → confirmation directe
+      step.value = 3;
+    }
+
+  } catch (e) {
+    error.value = 'Erreur: $e';
+  } finally {
+    isLoading.value = false;
+  }
+}
+
+// ── Stripe Checkout (Web + Android + iOS) ────────────────────────────────────
+
+Future<void> _processStripeCheckout() async {
+  try {
+    final token = await _getToken();
+
+    // 1. Crée la session Checkout
+    final response = await http.post(
+      Uri.parse('$kCheckoutApiUrl/payment/create-checkout-session'),
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'amount':   order.value!.total,
+        'currency': 'eur',
+        'orderId':  order.value!.id,
+      }),
+    );
+
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      error.value = 'Erreur création session Stripe';
+      return;
+    }
+
+    final data = jsonDecode(response.body);
+    final url  = data['url'] as String?;
+
+    if (url == null) {
+      error.value = 'URL Stripe manquante';
+      return;
+    }
+
+    // 2. Redirection selon plateforme
+    if (kIsWeb) {
+      // Web → redirection directe
+      html.window.location.href = url;
+    } else {
+      // Android/iOS → ouvre dans le navigateur externe
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
+      } else {
+        error.value = 'Impossible d\'ouvrir Stripe';
+      }
+    }
+
+  } catch (e) {
+    error.value = 'Erreur Stripe: $e';
+  }
+}
 
   @override
   void onClose() {
@@ -692,71 +770,81 @@ Widget _buildAppBar() {
       ),
     );
   }
-
-  Widget _buildCardFields() {
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF0F7FF),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: primaryBlue.withOpacity(0.3)),
-          ),
-          child: Row(
-            children: const [
-              Icon(Icons.info_outline, color: primaryBlue, size: 18),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Paiement simulé — Phase de test V1.\n'
-                  'Aucune transaction réelle ne sera effectuée.',
-                  style: TextStyle(fontSize: 13, color: primaryBlue),
-                ),
-              ),
-            ],
-          ),
+Widget _buildCardFields() {
+  return Column(
+    children: [
+      // ── Nouveau message Stripe Checkout ──
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE6F1FB),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+              color: const Color(0xFF185FA5).withOpacity(0.3)),
         ),
-        const SizedBox(height: 12),
-        _buildField('Numéro de carte (optionnel)',
-            controller.cardNumberCtrl, '1234 5678 9012 3456'),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(child: _buildField('Expiration (optionnel)',
-                controller.expirationCtrl, 'MM/AA')),
-            const SizedBox(width: 12),
-            Expanded(child: _buildField('CVV (optionnel)',
-                controller.cvvCtrl, '123')),
+        child: Row(
+          children: const [
+            Icon(Icons.lock_outline,
+                color: Color(0xFF185FA5), size: 18),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Vous serez redirigé vers la page de paiement '
+                'sécurisée Stripe pour finaliser votre commande.',
+                style: TextStyle(
+                    fontSize: 13, color: Color(0xFF185FA5)),
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(
-              horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF8E7),
-            borderRadius: BorderRadius.circular(8),
-            border:
-                Border.all(color: primaryAmber.withOpacity(0.3)),
-          ),
-          child: Row(
-            children: const [
-              Icon(Icons.construction_outlined,
-                  color: primaryAmber, size: 16),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Intégration paiement réel (Stripe) prévue en V2',
-                  style: TextStyle(fontSize: 12, color: primaryAmber),
-                ),
-              ),
-            ],
-          ),
+      ),
+      const SizedBox(height: 12),
+
+      // ── Logos cartes acceptées ──
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8F9FA),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE0E0E0)),
         ),
-      ],
-    );
-  }
+        child: Row(
+          children: const [
+            Icon(Icons.credit_card_outlined,
+                color: Color(0xFF0D1B3E), size: 20),
+            SizedBox(width: 10),
+            Text('Visa',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0D1B3E))),
+            SizedBox(width: 10),
+            Text('Mastercard',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0D1B3E))),
+            SizedBox(width: 10),
+            Text('American Express',
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0D1B3E))),
+            Spacer(),
+            Icon(Icons.security_outlined,
+                color: Color(0xFF1D9E75), size: 18),
+            SizedBox(width: 4),
+            Text('SSL',
+                style: TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF1D9E75),
+                    fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    ],
+  );
+}
 
   Widget _buildPaypalInfo() {
     return Container(
