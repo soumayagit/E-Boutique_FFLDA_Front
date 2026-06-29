@@ -23,11 +23,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   static const Color primaryRed  = Color(0xFFE30613);
   static const Color amber       = Color(0xFFBA7517);
 
-  List<ReviewModel> _reviews = [];
-  double _averageRating = 0;
-  int    _reviewCount   = 0;
-  bool   _isLoading     = true;
-  String? _error;
+  List<ReviewModel> _reviews       = [];
+  double            _averageRating = 0;
+  int               _reviewCount   = 0;
+  bool              _isLoading     = true;
+  String?           _error;
 
   String? _selectedSize;
   int     _quantity = 1;
@@ -49,7 +49,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   Future<void> _loadReviews() async {
     setState(() { _isLoading = true; _error = null; });
     try {
-      final productId = widget.product.id;
+      final productId      = widget.product.id;
       final reviewsResponse = await http.get(
           Uri.parse('$kApiBaseUrl/products/$productId/reviews'));
       final statsResponse = await http.get(
@@ -57,7 +57,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
       if (reviewsResponse.statusCode == 200 &&
           statsResponse.statusCode == 200) {
-        final List<dynamic> reviewsJson = jsonDecode(reviewsResponse.body);
+        final List<dynamic>      reviewsJson = jsonDecode(reviewsResponse.body);
         final Map<String, dynamic> statsJson = jsonDecode(statsResponse.body);
         setState(() {
           _reviews       = reviewsJson.map((j) => ReviewModel.fromJson(j)).toList();
@@ -90,8 +90,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       final response = await http.post(
         Uri.parse('$kApiBaseUrl/products/${widget.product.id}/reviews'),
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token'
+          'Content-Type':  'application/json',
+          'Authorization': 'Bearer $token',
         },
         body: jsonEncode({'rating': rating, 'comment': comment}),
       );
@@ -115,12 +115,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   void _showAddReviewSheet() {
-    double selectedRating = 0;
-    final commentController = TextEditingController();
+    double selectedRating       = 0;
+    final  commentController    = TextEditingController();
     showModalBottomSheet(
-      context: context,
+      context:          context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor:  Colors.white,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) => StatefulBuilder(
@@ -141,12 +141,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 children: List.generate(
                   5,
                   (i) => GestureDetector(
-                    onTap: () =>
-                        setSheetState(() => selectedRating = (i + 1).toDouble()),
+                    onTap: () => setSheetState(
+                        () => selectedRating = (i + 1).toDouble()),
                     child: Icon(
                       i < selectedRating ? Icons.star : Icons.star_border,
                       color: Colors.amber,
-                      size: 32,
+                      size:  32,
                     ),
                   ),
                 ),
@@ -154,7 +154,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               const SizedBox(height: 12),
               TextField(
                 controller: commentController,
-                maxLines: 3,
+                maxLines:   3,
                 decoration: InputDecoration(
                   hintText: 'Votre commentaire...',
                   border: OutlineInputBorder(
@@ -175,8 +175,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       ? null
                       : () {
                           Navigator.pop(context);
-                          _submitReview(
-                              selectedRating, commentController.text.trim());
+                          _submitReview(selectedRating,
+                              commentController.text.trim());
                         },
                   child: const Text('Publier',
                       style: TextStyle(
@@ -200,7 +200,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         children: [
           GestureDetector(
             onTap: () => Get.back(),
-            child: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+            child: const Icon(Icons.arrow_back,
+                color: Colors.white, size: 22),
           ),
           const SizedBox(width: 14),
           const Expanded(
@@ -226,9 +227,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       child: Container(
                         width: 16, height: 16,
                         decoration: const BoxDecoration(
-                          color: primaryRed,
-                          shape: BoxShape.circle,
-                        ),
+                          color: primaryRed, shape: BoxShape.circle),
                         child: Text(
                           '$count',
                           textAlign: TextAlign.center,
@@ -258,9 +257,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       mainAxisSize: MainAxisSize.min,
       children: List.generate(5, (i) {
         IconData icon;
-        if (rating >= i + 1)  icon = Icons.star;
-        else if (rating > i)  icon = Icons.star_half;
-        else                  icon = Icons.star_border;
+        if (rating >= i + 1) icon = Icons.star;
+        else if (rating > i) icon = Icons.star_half;
+        else                 icon = Icons.star_border;
         return Icon(icon, color: color ?? amber, size: size);
       }),
     );
@@ -287,8 +286,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               ? ZoomableImage(imageUrl: imageUrl, height: height)
               : Container(
                   height: height,
-                  width: double.infinity,
-                  color: const Color(0xFFEEF1F8),
+                  width:  double.infinity,
+                  color:  const Color(0xFFEEF1F8),
                   child: const Center(
                     child: Icon(Icons.inventory_2_outlined,
                         color: primaryDark, size: 64),
@@ -323,102 +322,104 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
   // ── Sélecteur de taille ───────────────────────────────────────────────────
 
- Widget _buildSizeSelector(List<ProductVariant> variants) {
-  if (variants.isEmpty) return const SizedBox();
+  Widget _buildSizeSelector(List<ProductVariant> variants) {
+    if (variants.isEmpty) return const SizedBox();
 
-  const sizeOrder = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-  final sortedVariants = [...variants]
-    ..sort((a, b) {
-      final ai = sizeOrder.indexOf(a.size);
-      final bi = sizeOrder.indexOf(b.size);
-      if (ai == -1 && bi == -1) return a.size.compareTo(b.size);
-      if (ai == -1) return 1;
-      if (bi == -1) return -1;
-      return ai.compareTo(bi);
-    });
+    const sizeOrder = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+    final sortedVariants = [...variants]
+      ..sort((a, b) {
+        final ai = sizeOrder.indexOf(a.size);
+        final bi = sizeOrder.indexOf(b.size);
+        if (ai == -1 && bi == -1) return a.size.compareTo(b.size);
+        if (ai == -1) return 1;
+        if (bi == -1) return -1;
+        return ai.compareTo(bi);
+      });
 
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Row(
-        children: [
-          const Text('Taille',
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: primaryDark)),
-          if (_selectedSize != null) ...[
-            const SizedBox(width: 8),
-            Text('— $_selectedSize',
-                style: const TextStyle(fontSize: 14, color: Colors.grey)),
-          ],
-        ],
-      ),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: sortedVariants.map((v) {
-          final isSelected   = _selectedSize == v.size;
-          final isOutOfStock = v.stock <= 0;
-          return GestureDetector(
-            onTap: isOutOfStock
-                ? null
-                : () => setState(() => _selectedSize = v.size),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-              decoration: BoxDecoration(
-                color: isSelected ? primaryDark : Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isSelected
-                      ? primaryDark
-                      : isOutOfStock
-                          ? const Color(0xFFE0E0E0)
-                          : const Color(0xFFCCCCCC),
-                  width: isSelected ? 2 : 1,
-                ),
-              ),
-              child: Text(
-                v.size,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text('Taille',
                 style: TextStyle(
-                  color: isOutOfStock
-                      ? Colors.grey[400]
-                      : isSelected ? Colors.white : primaryDark,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  decoration:
-                      isOutOfStock ? TextDecoration.lineThrough : null,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: primaryDark)),
+            if (_selectedSize != null) ...[
+              const SizedBox(width: 8),
+              Text('— $_selectedSize',
+                  style: const TextStyle(fontSize: 14, color: Colors.grey)),
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8, runSpacing: 8,
+          children: sortedVariants.map((v) {
+            final isSelected   = _selectedSize == v.size;
+            final isOutOfStock = v.stock <= 0;
+            return GestureDetector(
+              onTap: isOutOfStock
+                  ? null
+                  : () => setState(() => _selectedSize = v.size),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 16, vertical: 9),
+                decoration: BoxDecoration(
+                  color: isSelected ? primaryDark : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: isSelected
+                        ? primaryDark
+                        : isOutOfStock
+                            ? const Color(0xFFE0E0E0)
+                            : const Color(0xFFCCCCCC),
+                    width: isSelected ? 2 : 1,
+                  ),
+                ),
+                child: Text(
+                  v.size,
+                  style: TextStyle(
+                    color: isOutOfStock
+                        ? Colors.grey[400]
+                        : isSelected ? Colors.white : primaryDark,
+                    fontSize:   13,
+                    fontWeight: FontWeight.w600,
+                    decoration: isOutOfStock
+                        ? TextDecoration.lineThrough
+                        : null,
+                  ),
                 ),
               ),
-            ),
-          );
-        }).toList(),
-      ),
-      if (_selectedSize != null) ...[
-        const SizedBox(height: 6),
-        Builder(builder: (_) {
-          final v = sortedVariants.firstWhere((v) => v.size == _selectedSize);
-          return Text(
-            v.stock < 5
-                ? 'Stock limité (${v.stock} restants)'
-                : 'En stock',
-            style: TextStyle(
-              fontSize: 12,
-              color: v.stock < 5
-                  ? const Color(0xFFBA7517)
-                  : const Color(0xFF3B6D11),
-            ),
-          );
-        }),
+            );
+          }).toList(),
+        ),
+        if (_selectedSize != null) ...[
+          const SizedBox(height: 6),
+          Builder(builder: (_) {
+            final v = sortedVariants
+                .firstWhere((v) => v.size == _selectedSize);
+            return Text(
+              v.stock < 5
+                  ? 'Stock limité (${v.stock} restants)'
+                  : 'En stock',
+              style: TextStyle(
+                fontSize: 12,
+                color: v.stock < 5
+                    ? const Color(0xFFBA7517)
+                    : const Color(0xFF3B6D11),
+              ),
+            );
+          }),
+        ],
+        const SizedBox(height: 20),
       ],
-      const SizedBox(height: 20),
-    ],
-  );
-}
+    );
+  }
 
-  // ── Sélecteur de quantité avec max stock ─────────────────────────────────
+  // ── Sélecteur de quantité ─────────────────────────────────────────────────
 
   Widget _buildQuantitySelectorWithMax(int maxStock) {
     return Row(
@@ -487,7 +488,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final canAddToCart = product.stock > 0 &&
         (!hasVariants || _selectedSize != null);
 
-    // Détection catégorie document/licence
     final categoryName = (product is ProductModel)
         ? (product.categoryName ?? '').toLowerCase()
         : '';
@@ -496,7 +496,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         categoryName.contains('inscription') ||
         categoryName.contains('frais');
 
-    // Stock max
     int maxStock = product.stock as int;
     if (hasVariants && _selectedSize != null) {
       final variant = variants.firstWhere(
@@ -547,16 +546,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           const SizedBox(height: 24),
         ],
 
-        // ── Taille (cachée pour documents) ──
         if (!isDocument) _buildSizeSelector(variants),
 
-        // ── Quantité (cachée pour documents) ──
         if (!isDocument) ...[
           _buildQuantitySelectorWithMax(maxStock),
           const SizedBox(height: 16),
         ],
 
-        // ── Bouton principal ──
+        // ── Boutons Panier + Favoris ──
         Row(
           children: [
             Expanded(
@@ -577,10 +574,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                           'Information',
                           'Pour vous inscrire, contactez la FFLDA directement.',
                           backgroundColor: const Color(0xFF185FA5),
-                          colorText: Colors.white,
-                          snackPosition: SnackPosition.BOTTOM,
-                          margin: const EdgeInsets.all(16),
-                          duration: const Duration(seconds: 4),
+                          colorText:       Colors.white,
+                          snackPosition:   SnackPosition.BOTTOM,
+                          margin:          const EdgeInsets.all(16),
+                          duration:        const Duration(seconds: 4),
                         );
                       }
                     : canAddToCart
@@ -603,8 +600,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   isDocument
                       ? Icons.info_outline
                       : Icons.add_shopping_cart,
-                  color: Colors.white,
-                  size: 18,
+                  color: Colors.white, size: 18,
                 ),
                 label: Text(
                   isDocument
@@ -620,15 +616,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               ),
             ),
             const SizedBox(width: 10),
-            Container(
-              width: 50, height: 50,
-              decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFE0E0E0)),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.favorite_border,
-                  color: primaryRed, size: 20),
-            ),
+
+            // ── Bouton Favoris ──
+            _WishlistButton(productId: widget.product.id),
           ],
         ),
         const SizedBox(height: 24),
@@ -644,10 +634,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               style: const TextStyle(fontSize: 13, color: Colors.grey),
             ),
             const SizedBox(width: 24),
-            const Icon(Icons.replay_outlined, color: Colors.grey, size: 18),
+            const Icon(Icons.replay_outlined,
+                color: Colors.grey, size: 18),
             const SizedBox(width: 8),
             Text(
-              isDocument ? 'Non remboursable' : 'Retours sous 14 jours',
+              isDocument
+                  ? 'Non remboursable'
+                  : 'Retours sous 14 jours',
               style: const TextStyle(fontSize: 13, color: Colors.grey),
             ),
           ],
@@ -669,14 +662,17 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     }
     if (stock < 5) {
       return Row(children: [
-        const Icon(Icons.error_outline, color: Color(0xFFBA7517), size: 16),
+        const Icon(Icons.error_outline,
+            color: Color(0xFFBA7517), size: 16),
         const SizedBox(width: 4),
         Text('Stock limité ($stock restants)',
-            style: const TextStyle(fontSize: 13, color: Color(0xFFBA7517))),
+            style: const TextStyle(
+                fontSize: 13, color: Color(0xFFBA7517))),
       ]);
     }
     return Row(children: const [
-      Icon(Icons.check_circle_outline, color: Color(0xFF3B6D11), size: 16),
+      Icon(Icons.check_circle_outline,
+          color: Color(0xFF3B6D11), size: 16),
       SizedBox(width: 4),
       Text('En stock',
           style: TextStyle(fontSize: 13, color: Color(0xFF3B6D11))),
@@ -770,7 +766,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             icon: const Icon(Icons.rate_review_outlined,
                 color: Color(0xFF185FA5), size: 18),
             label: const Text('Donner mon avis',
-                style: TextStyle(color: Color(0xFF185FA5), fontSize: 13)),
+                style: TextStyle(
+                    color: Color(0xFF185FA5), fontSize: 13)),
           ),
         ),
       ],
@@ -790,24 +787,24 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             .toUpperCase()
         : '?';
     return Container(
-      key: ValueKey(review.id),
-      margin: const EdgeInsets.only(bottom: 12),
+      key:     ValueKey(review.id),
+      margin:  const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color:        Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
+        border:       Border.all(color: const Color(0xFFF0F0F0)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           CircleAvatar(
-            radius: 18,
+            radius:          18,
             backgroundColor: const Color(0xFFE6F1FB),
             child: Text(initials,
                 style: const TextStyle(
-                    color: Color(0xFF185FA5),
-                    fontSize: 13,
+                    color:      Color(0xFF185FA5),
+                    fontSize:   13,
                     fontWeight: FontWeight.w700)),
           ),
           const SizedBox(width: 12),
@@ -820,9 +817,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   children: [
                     Text(review.userName,
                         style: const TextStyle(
-                            fontSize: 14,
+                            fontSize:   14,
                             fontWeight: FontWeight.w700,
-                            color: primaryDark)),
+                            color:      primaryDark)),
                     Text(_formatDate(review.date),
                         style: const TextStyle(
                             fontSize: 12, color: Colors.grey)),
@@ -835,8 +832,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   Text(review.comment,
                       style: const TextStyle(
                           fontSize: 14,
-                          color: Colors.black87,
-                          height: 1.5)),
+                          color:    Colors.black87,
+                          height:   1.5)),
                 ],
               ],
             ),
@@ -949,6 +946,132 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ── Wishlist Button ───────────────────────────────────────────────────────────
+
+class _WishlistButton extends StatefulWidget {
+  final String productId;
+  const _WishlistButton({required this.productId});
+
+  @override
+  State<_WishlistButton> createState() => _WishlistButtonState();
+}
+
+class _WishlistButtonState extends State<_WishlistButton> {
+  static const Color primaryRed = Color(0xFFE30613);
+  static const String _apiUrl   = 'http://localhost:3000/api/v1';
+
+  bool _isFav   = false;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkWishlist();
+  }
+
+  Future<String?> _getToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('access_token');
+  }
+
+  Future<void> _checkWishlist() async {
+    try {
+      final token = await _getToken();
+      if (token == null) return;
+      final response = await http.get(
+        Uri.parse('$_apiUrl/wishlist/${widget.productId}/check'),
+        headers: {
+          'Content-Type':  'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+      if (response.statusCode == 200) {
+        setState(() => _isFav = response.body == 'true');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleWishlist() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    try {
+      final token = await _getToken();
+      if (token == null) {
+        Get.snackbar('Connexion requise',
+            'Connectez-vous pour ajouter aux favoris',
+            snackPosition: SnackPosition.BOTTOM,
+            margin:        const EdgeInsets.all(16));
+        return;
+      }
+      if (_isFav) {
+        await http.delete(
+          Uri.parse('$_apiUrl/wishlist/${widget.productId}'),
+          headers: {
+            'Content-Type':  'application/json',
+            'Authorization': 'Bearer $token',
+          },
+        );
+        setState(() => _isFav = false);
+        Get.snackbar('Favoris', 'Retiré des favoris',
+            snackPosition:   SnackPosition.BOTTOM,
+            backgroundColor: const Color(0xFF0D1B3E),
+            colorText:       Colors.white,
+            margin:          const EdgeInsets.all(16),
+            duration:        const Duration(seconds: 2));
+      } else {
+        await http.post(
+          Uri.parse('$_apiUrl/wishlist/${widget.productId}'),
+          headers: {
+            'Content-Type':  'application/json',
+            'Authorization': 'Bearer $token',
+          },
+        );
+        setState(() => _isFav = true);
+        Get.snackbar('Favoris', 'Ajouté aux favoris ❤',
+            snackPosition:   SnackPosition.BOTTOM,
+            backgroundColor: primaryRed,
+            colorText:       Colors.white,
+            margin:          const EdgeInsets.all(16),
+            duration:        const Duration(seconds: 2));
+      }
+    } catch (_) {
+      Get.snackbar('Erreur', 'Impossible de modifier les favoris',
+          snackPosition: SnackPosition.BOTTOM,
+          margin:        const EdgeInsets.all(16));
+    } finally {
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: _toggleWishlist,
+      child: Container(
+        width: 50, height: 50,
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: _isFav ? primaryRed : const Color(0xFFE0E0E0),
+          ),
+          borderRadius: BorderRadius.circular(10),
+          color: _isFav ? const Color(0xFFFCEBEB) : Colors.white,
+        ),
+        child: _loading
+            ? const Padding(
+                padding: EdgeInsets.all(12),
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: primaryRed),
+              )
+            : Icon(
+                _isFav ? Icons.favorite : Icons.favorite_border,
+                color: primaryRed,
+                size:  22,
+              ),
       ),
     );
   }

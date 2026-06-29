@@ -1,19 +1,22 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../controllers/product_controller.dart';
 import '../models/product_model.dart';
-import 'product_detail_page.dart'; // <-- adapte le chemin selon où tu as placé ce fichier
+import 'product_detail_page.dart';
 
 class ProductsPage extends StatelessWidget {
   const ProductsPage({Key? key}) : super(key: key);
 
   static const Color primaryDark = Color(0xFF0D1B3E);
-  static const Color primaryRed = Color(0xFFE30613);
+  static const Color primaryRed  = Color(0xFFE30613);
 
   @override
   Widget build(BuildContext context) {
-    final controller = Get.find<ProductController>();
-    final w = MediaQuery.of(context).size.width;
+    final controller     = Get.find<ProductController>();
+    final w              = MediaQuery.of(context).size.width;
     final crossAxisCount = w < 600 ? 2 : w < 1024 ? 3 : 4;
 
     return Scaffold(
@@ -83,7 +86,7 @@ class ProductsPage extends StatelessWidget {
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: crossAxisCount,
                             crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
+                            mainAxisSpacing:  12,
                             childAspectRatio: 0.72,
                           ),
                           itemCount: controller.filteredProducts.length,
@@ -120,14 +123,17 @@ class ProductsPage extends StatelessWidget {
             child: Obx(() => Text(
                   controller.category.value?.name ?? 'Produits',
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
+                    color:      Colors.white,
+                    fontSize:   17,
                     fontWeight: FontWeight.w700,
                   ),
                 )),
           ),
-          const Icon(Icons.shopping_cart_outlined,
-              color: Colors.white, size: 22),
+          GestureDetector(
+            onTap: () => Get.toNamed('/cart'),
+            child: const Icon(Icons.shopping_cart_outlined,
+                color: Colors.white, size: 22),
+          ),
         ],
       ),
     );
@@ -135,12 +141,12 @@ class ProductsPage extends StatelessWidget {
 
   Widget _buildSearchBar(ProductController controller) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      margin:  const EdgeInsets.fromLTRB(16, 14, 16, 0),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color:        Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE8E8E8)),
+        border:       Border.all(color: const Color(0xFFE8E8E8)),
       ),
       child: Row(
         children: [
@@ -149,16 +155,15 @@ class ProductsPage extends StatelessWidget {
           Expanded(
             child: TextField(
               decoration: InputDecoration(
-                hintText: 'Rechercher un produit...',
-                hintStyle:
-                    TextStyle(color: Colors.grey[400], fontSize: 14),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
+                hintText:        'Rechercher un produit...',
+                hintStyle:       TextStyle(color: Colors.grey[400], fontSize: 14),
+                border:          InputBorder.none,
+                isDense:         true,
+                contentPadding:  EdgeInsets.zero,
               ),
               onChanged: (value) => controller.fetchProducts(
                 categoryId: controller.category.value?.id,
-                search: value,
+                search:     value,
               ),
             ),
           ),
@@ -185,20 +190,19 @@ class ProductsPage extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                       horizontal: 16, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isActive ? primaryDark : Colors.white,
+                    color:        isActive ? primaryDark : Colors.white,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color:
-                          isActive ? primaryDark : const Color(0xFFE0E0E0),
+                      color: isActive ? primaryDark : const Color(0xFFE0E0E0),
                     ),
                   ),
                   child: Center(
                     child: Text(
                       f,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize:   12,
                         fontWeight: FontWeight.w500,
-                        color: isActive ? Colors.white : primaryDark,
+                        color:      isActive ? Colors.white : primaryDark,
                       ),
                     ),
                   ),
@@ -211,7 +215,6 @@ class ProductsPage extends StatelessWidget {
     );
   }
 
-  /// Affiche 5 étoiles (pleines / demi / vides) selon la note moyenne.
   Widget _buildStars(double rating, {double size = 13}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -230,18 +233,16 @@ class ProductsPage extends StatelessWidget {
   }
 
   Widget _buildProductCard(ProductModel product) {
-    // Utilise les champs averageRating / reviewCount du modèle.
-    // Si ton ProductModel ne les a pas encore, ajoute-les (voir snippet fourni).
-    final double rating = product.averageRating;
-    final int reviewCount = product.reviewCount;
+    final double rating      = product.averageRating;
+    final int    reviewCount = product.reviewCount;
 
     return GestureDetector(
       onTap: () => Get.to(() => ProductDetailPage(product: product)),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color:        Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFF0F0F0)),
+          border:       Border.all(color: const Color(0xFFF0F0F0)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,19 +250,19 @@ class ProductsPage extends StatelessWidget {
             Stack(
               children: [
                 Container(
-                  width: double.infinity,
+                  width:  double.infinity,
                   height: 130,
                   decoration: const BoxDecoration(
-                    color: Color(0xFFEEF1F8),
+                    color:        Color(0xFFEEF1F8),
                     borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(14),
+                      topLeft:  Radius.circular(14),
                       topRight: Radius.circular(14),
                     ),
                   ),
                   child: product.imageUrl != null
                       ? ClipRRect(
                           borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(14),
+                            topLeft:  Radius.circular(14),
                             topRight: Radius.circular(14),
                           ),
                           child: Image.network(
@@ -270,7 +271,7 @@ class ProductsPage extends StatelessWidget {
                             errorBuilder: (_, __, ___) => const Icon(
                               Icons.inventory_2_outlined,
                               color: primaryDark,
-                              size: 40,
+                              size:  40,
                             ),
                           ),
                         )
@@ -279,54 +280,49 @@ class ProductsPage extends StatelessWidget {
                               color: primaryDark, size: 40),
                         ),
                 ),
+
+                // Badge stock limité
                 if (product.stock < 5)
                   Positioned(
-                    top: 8,
-                    left: 8,
+                    top: 8, left: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: primaryRed,
+                        color:        primaryRed,
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: const Text('Stock limité',
                           style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
+                              color:      Colors.white,
+                              fontSize:   9,
                               fontWeight: FontWeight.w700)),
                     ),
                   ),
+
+                // Bouton favori ❤
                 Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    child: const Icon(Icons.favorite_outline,
-                        color: primaryRed, size: 16),
-                  ),
+                  top: 8, right: 8,
+                  child: _WishlistButton(productId: product.id),
                 ),
               ],
             ),
+
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
               child: Text(
                 product.name,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize:   13,
                   fontWeight: FontWeight.w600,
-                  color: primaryDark,
+                  color:      primaryDark,
                 ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                maxLines:  2,
+                overflow:  TextOverflow.ellipsis,
               ),
             ),
-            // ── Étoiles + nombre d'avis ──
+
+            // Étoiles + avis
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
               child: Row(
@@ -335,12 +331,15 @@ class ProductsPage extends StatelessWidget {
                   const SizedBox(width: 4),
                   Text(
                     '($reviewCount)',
-                    style: const TextStyle(fontSize: 10, color: Colors.grey),
+                    style: const TextStyle(
+                        fontSize: 10, color: Colors.grey),
                   ),
                 ],
               ),
             ),
+
             const Spacer(),
+
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Row(
@@ -349,31 +348,66 @@ class ProductsPage extends StatelessWidget {
                   Text(
                     '${product.price.toStringAsFixed(2)} €',
                     style: const TextStyle(
-                      fontSize: 15,
+                      fontSize:   15,
                       fontWeight: FontWeight.w700,
-                      color: primaryRed,
+                      color:      primaryRed,
                     ),
                   ),
+
+                  // Bouton ajouter au panier
                   GestureDetector(
-                    onTap: () {
-                      // empêche la propagation vers la carte (navigation)
-                      // et déclenche l'ajout au panier
+                    onTap: () async {
+                      final prefs = await SharedPreferences.getInstance();
+                      final token = prefs.getString('access_token');
+                      if (token == null) {
+                        Get.snackbar(
+                          'Connexion requise',
+                          'Connectez-vous pour ajouter au panier',
+                          snackPosition: SnackPosition.BOTTOM,
+                          margin: const EdgeInsets.all(16),
+                        );
+                        return;
+                      }
+                      final response = await http.post(
+                        Uri.parse(
+                            'http://localhost:3000/api/v1/cart/items'),
+                        headers: {
+                          'Content-Type':  'application/json',
+                          'Authorization': 'Bearer $token',
+                        },
+                        body: jsonEncode({
+                          'productId': product.id,
+                          'quantity':  1,
+                        }),
+                      );
+                      if (response.statusCode == 200 ||
+                          response.statusCode == 201) {
+                        Get.snackbar(
+                          'Panier', 'Article ajouté au panier',
+                          snackPosition:   SnackPosition.BOTTOM,
+                          backgroundColor: const Color(0xFF1D9E75),
+                          colorText:       Colors.white,
+                          margin:          const EdgeInsets.all(16),
+                          duration:        const Duration(seconds: 2),
+                        );
+                      }
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: primaryDark,
+                        color:        primaryDark,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Row(
                         children: [
-                          Icon(Icons.add, color: Colors.white, size: 12),
+                          Icon(Icons.add,
+                              color: Colors.white, size: 12),
                           SizedBox(width: 4),
                           Text('Ajouter',
                               style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
+                                  color:      Colors.white,
+                                  fontSize:   10,
                                   fontWeight: FontWeight.w600)),
                         ],
                       ),
@@ -393,7 +427,7 @@ class ProductsPage extends StatelessWidget {
       decoration: const BoxDecoration(
         color: primaryDark,
         borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
+          topLeft:  Radius.circular(20),
           topRight: Radius.circular(20),
         ),
       ),
@@ -404,8 +438,10 @@ class ProductsPage extends StatelessWidget {
           _navItem(Icons.home_outlined, 'Accueil', false,
               () => Get.offAllNamed('/home')),
           _navItem(Icons.category_outlined, 'Catalogue', true, () {}),
-          _navItem(Icons.shopping_cart_outlined, 'Panier', false, () {}),
-          _navItem(Icons.favorite_outline, 'Favoris', false, () {}),
+          _navItem(Icons.shopping_cart_outlined, 'Panier', false,
+              () => Get.toNamed('/cart')),
+          _navItem(Icons.favorite_outline, 'Favoris', false,
+              () => Get.toNamed('/wishlist')), // ← ajout
           _navItem(Icons.person_outline, 'Profil', false,
               () => Get.toNamed('/profile')),
         ],
@@ -425,9 +461,143 @@ class ProductsPage extends StatelessWidget {
           const SizedBox(height: 3),
           Text(label,
               style: TextStyle(
-                  color: active ? primaryRed : Colors.white,
+                  color:    active ? primaryRed : Colors.white,
                   fontSize: 10)),
         ],
+      ),
+    );
+  }
+}
+
+// ── Bouton favori stateful ────────────────────────────────────────────────────
+
+class _WishlistButton extends StatefulWidget {
+  final String productId;
+  const _WishlistButton({required this.productId});
+
+  @override
+  State<_WishlistButton> createState() => _WishlistButtonState();
+}
+
+class _WishlistButtonState extends State<_WishlistButton> {
+  bool _isFav   = false;
+  bool _loading = false;
+
+  static const String _apiUrl    = 'http://localhost:3000/api/v1';
+  static const Color  primaryRed = Color(0xFFE30613);
+
+  @override
+  void initState() {
+    super.initState();
+    _checkWishlist();
+  }
+
+  Future<String?> _getToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString('access_token');
+  }
+
+  Future<void> _checkWishlist() async {
+    try {
+      final token = await _getToken();
+      if (token == null) return;
+      final response = await http.get(
+        Uri.parse('$_apiUrl/wishlist/${widget.productId}/check'),
+        headers: {
+          'Content-Type':  'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+      if (response.statusCode == 200) {
+        setState(() => _isFav = response.body == 'true');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleWishlist() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    try {
+      final token = await _getToken();
+      if (token == null) {
+        Get.snackbar(
+          'Connexion requise',
+          'Connectez-vous pour ajouter aux favoris',
+          snackPosition: SnackPosition.BOTTOM,
+          margin:        const EdgeInsets.all(16),
+        );
+        return;
+      }
+
+      if (_isFav) {
+        await http.delete(
+          Uri.parse('$_apiUrl/wishlist/${widget.productId}'),
+          headers: {
+            'Content-Type':  'application/json',
+            'Authorization': 'Bearer $token',
+          },
+        );
+        setState(() => _isFav = false);
+        Get.snackbar(
+          'Favoris', 'Retiré des favoris',
+          snackPosition:   SnackPosition.BOTTOM,
+          backgroundColor: const Color(0xFF0D1B3E),
+          colorText:       Colors.white,
+          margin:          const EdgeInsets.all(16),
+          duration:        const Duration(seconds: 2),
+        );
+      } else {
+        await http.post(
+          Uri.parse('$_apiUrl/wishlist/${widget.productId}'),
+          headers: {
+            'Content-Type':  'application/json',
+            'Authorization': 'Bearer $token',
+          },
+        );
+        setState(() => _isFav = true);
+        Get.snackbar(
+          'Favoris', 'Ajouté aux favoris',
+          snackPosition:   SnackPosition.BOTTOM,
+          backgroundColor: primaryRed,
+          colorText:       Colors.white,
+          margin:          const EdgeInsets.all(16),
+          duration:        const Duration(seconds: 2),
+        );
+      }
+    } catch (_) {
+      Get.snackbar('Erreur', 'Impossible de modifier les favoris',
+          snackPosition: SnackPosition.BOTTOM,
+          margin:        const EdgeInsets.all(16));
+    } finally {
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: _toggleWishlist,
+      child: Container(
+        width:  30,
+        height: 30,
+        decoration: BoxDecoration(
+          color:        Colors.white,
+          borderRadius: BorderRadius.circular(50),
+          border: Border.all(
+            color: _isFav ? primaryRed : Colors.transparent,
+          ),
+        ),
+        child: _loading
+            ? const Padding(
+                padding: EdgeInsets.all(6),
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: primaryRed),
+              )
+            : Icon(
+                _isFav ? Icons.favorite : Icons.favorite_outline,
+                color: primaryRed,
+                size:  16,
+              ),
       ),
     );
   }

@@ -27,6 +27,7 @@ import '../modules/payment/views/payment_success_view.dart';
 import '../modules/payment/views/paypal_login_view.dart';
 import '../modules/payment/views/paypal_confirm_view.dart';
 import '../modules/payment/views/payment_cancel_view.dart';
+import '../modules/wishlist/views/wishlist_page.dart';
 
 abstract class AppPages {
   static const initial = '/login';
@@ -119,6 +120,10 @@ GetPage(
 GetPage(
   name: '/payment-cancel',
   page: () => const PaymentCancelView(),
+),
+GetPage(
+  name: '/wishlist',
+  page: () => WishlistPage(), // ← sans const
 ),
   ];
 }

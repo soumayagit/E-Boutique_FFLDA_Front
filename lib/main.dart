@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'app/app_pages.dart';
 import 'package:flutter_stripe/flutter_stripe.dart'; // ← ajout
+import 'package:google_fonts/google_fonts.dart';
 
 
 void main() async {
@@ -25,6 +26,9 @@ class MyApp extends StatelessWidget {
       useInheritedMediaQuery: true,
       builder: (context, child) {
         return GetMaterialApp(
+          theme: ThemeData(
+        textTheme: GoogleFonts.interTextTheme(), 
+      ),
           title: 'E-Boutique-FFLDA',
           debugShowCheckedModeBanner: false,
           initialRoute: AppPages.initial,

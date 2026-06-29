@@ -16,8 +16,10 @@ dependencies:
   shared_preferences: ^2.2.0
   dio: ^5.9.2
   flutter_screenutil: ^5.9.0
-  flutter_stripe: 9.5.0+1 
-  url_launcher: ^6.2.0 
+  flutter_stripe: 9.5.0+1
+  url_launcher: ^6.2.0
+  google_fonts: ^5.1.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
