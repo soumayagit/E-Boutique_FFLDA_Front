@@ -53,6 +53,7 @@ class _MainLayoutState extends State<MainLayout> {
     );
   }
 
+  // ── Top bar ───────────────────────────────────────────────────────────────
   Widget _buildTopBar() {
     return Container(
       color: primaryDark,
@@ -113,6 +114,7 @@ class _MainLayoutState extends State<MainLayout> {
     );
   }
 
+  // ── Sidebar ───────────────────────────────────────────────────────────────
   Widget _buildSidebar() {
     return Container(
       color: primaryDark,
@@ -131,56 +133,60 @@ class _MainLayoutState extends State<MainLayout> {
                   _menuItem(Icons.favorite_outline,       'Favoris',       '/wishlist'),
                   _menuItem(Icons.person_outline,         'Mon profil',    '/profile'),
 
-                  // Section admin sans Obx
-                  Builder(
-                    builder: (context) {
-                      final role = Get.isRegistered<UserController>()
-                          ? Get.find<UserController>().user.value?.role ?? ''
-                          : '';
-                      final isAdmin = role == 'ADMIN' ||
-                          role == 'SUPER_ADMIN' ||
-                          role == 'MANAGER';
-                      if (!isAdmin) return const SizedBox();
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.fromLTRB(16, 16, 16, 6),
-                            child: Text('ADMINISTRATION',
-                                style: TextStyle(
-                                    color: Colors.white30,
-                                    fontSize: 10,
-                                    letterSpacing: 1.5,
-                                    fontWeight: FontWeight.w600)),
-                          ),
-                          _menuItem(Icons.add_circle_outline,    'Ajouter produit',  '/admin/products/add'),
-                          _menuItem(Icons.shopping_bag_outlined, 'Gérer produits',   '/admin/products'),
-                          _menuItem(Icons.list_alt_outlined,     'Toutes commandes', '/orders',
-                              arguments: {'isAdmin': true}),
-                        ],
-                      );
-                    },
-                  ),
+                  // ── Section admin ─────────────────────────────────────
+                  if (Get.isRegistered<UserController>())
+                    GetBuilder<UserController>(
+                      builder: (userCtrl) {
+                        final role    = userCtrl.user.value?.role ?? '';
+                        final isAdmin = role == 'ADMIN' ||
+                            role == 'SUPER_ADMIN' ||
+                            role == 'MANAGER';
+                        if (!isAdmin) return const SizedBox();
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(16, 16, 16, 6),
+                              child: Text('ADMINISTRATION',
+                                  style: TextStyle(
+                                      color:         Colors.white30,
+                                      fontSize:      10,
+                                      letterSpacing: 1.5,
+                                      fontWeight:    FontWeight.w600)),
+                            ),
+                            _menuItem(Icons.add_circle_outline,    'Ajouter produit',  '/admin/products/add'),
+                            _menuItem(Icons.shopping_bag_outlined, 'Gérer produits',   '/admin/products'),
+                            _menuItem(Icons.list_alt_outlined,     'Toutes commandes', '/orders',
+                                arguments: {'isAdmin': true}),
+                            _menuItem(Icons.local_offer_outlined,  'Codes promo',      '/admin/promo'),
+                          ],
+                        );
+                      },
+                    ),
                 ],
               ),
             ),
           ),
           Container(
             decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Colors.white12, width: 0.5)),
+              border: Border(
+                  top: BorderSide(color: Colors.white12, width: 0.5)),
             ),
-            child: _menuItem(Icons.logout, 'Déconnexion', null, isLogout: true),
+            child: _menuItem(Icons.logout, 'Déconnexion', null,
+                isLogout: true),
           ),
         ],
       ),
     );
   }
 
+  // ── User header ───────────────────────────────────────────────────────────
   Widget _buildUserHeader() {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Colors.white12, width: 0.5)),
+        border: Border(
+            bottom: BorderSide(color: Colors.white12, width: 0.5)),
       ),
       child: Get.isRegistered<UserController>()
           ? Obx(() {
@@ -196,12 +202,13 @@ class _MainLayoutState extends State<MainLayout> {
                     decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: primaryRed,
-                        border: Border.all(color: Colors.white24, width: 1.5)),
+                        border: Border.all(
+                            color: Colors.white24, width: 1.5)),
                     child: Center(
                       child: Text(initials,
                           style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
+                              color:      Colors.white,
+                              fontSize:   16,
                               fontWeight: FontWeight.w700)),
                     ),
                   ),
@@ -215,8 +222,8 @@ class _MainLayoutState extends State<MainLayout> {
                               ? '${user.firstName} ${user.lastName}'
                               : 'Mon compte',
                           style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
+                              color:      Colors.white,
+                              fontSize:   13,
                               fontWeight: FontWeight.w600),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -226,14 +233,14 @@ class _MainLayoutState extends State<MainLayout> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: Colors.white12,
+                              color:        Colors.white12,
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(user!.role,
                                 style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w600,
+                                    color:         Colors.white70,
+                                    fontSize:      9,
+                                    fontWeight:    FontWeight.w600,
                                     letterSpacing: 1)),
                           ),
                       ],
@@ -246,13 +253,14 @@ class _MainLayoutState extends State<MainLayout> {
     );
   }
 
+  // ── Menu item ─────────────────────────────────────────────────────────────
   Widget _menuItem(
     IconData icon,
     String label,
     String? route, {
-    bool isBadge  = false,
-    bool isLogout = false,
-    Object? arguments,
+    bool     isBadge  = false,
+    bool     isLogout = false,
+    Object?  arguments,
   }) {
     final currentRoute = Get.currentRoute;
     final isActive     = route != null && currentRoute == route;
@@ -275,15 +283,18 @@ class _MainLayoutState extends State<MainLayout> {
     );
   }
 
+  // ── Logout ────────────────────────────────────────────────────────────────
   void _confirmLogout() {
     Get.dialog(AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12)),
       title: const Text('Déconnexion',
           style: TextStyle(
-              color: Color(0xFF0D1B3E),
-              fontSize: 16,
+              color:      Color(0xFF0D1B3E),
+              fontSize:   16,
               fontWeight: FontWeight.w700)),
-      content: const Text('Voulez-vous vraiment vous déconnecter ?',
+      content: const Text(
+          'Voulez-vous vraiment vous déconnecter ?',
           style: TextStyle(fontSize: 13)),
       actions: [
         TextButton(
@@ -345,9 +356,11 @@ class _HoverMenuItemState extends State<_HoverMenuItem> {
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.isActive || _hovered
-        ? Colors.white
-        : Colors.white60;
+    final color = widget.isLogout
+        ? Colors.white54
+        : widget.isActive || _hovered
+            ? Colors.white
+            : Colors.white60;
 
     return MouseRegion(
       cursor:  SystemMouseCursors.click,
@@ -355,61 +368,65 @@ class _HoverMenuItemState extends State<_HoverMenuItem> {
       onExit:  (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap:   widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          margin:  const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+        onTap:    widget.onTap,
+        child: Container(
           decoration: BoxDecoration(
-            color: widget.isActive
-                ? primaryRed.withOpacity(0.15)
-                : _hovered
-                    ? Colors.white.withOpacity(0.12)
-                    : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
             border: widget.isActive
                 ? const Border(
                     left: BorderSide(color: primaryRed, width: 3))
                 : _hovered
                     ? const Border(
-                        left: BorderSide(color: Colors.white24, width: 3))
+                        left: BorderSide(color: Colors.white38, width: 3))
                     : null,
           ),
-          child: Row(
-            children: [
-              AnimatedScale(
-                scale:    _hovered && !widget.isActive ? 1.1 : 1.0,
-                duration: const Duration(milliseconds: 150),
-                child: Icon(widget.icon, color: color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(widget.label,
-                    style: TextStyle(
-                        color:      color,
-                        fontSize:   13,
-                        fontWeight: widget.isActive || _hovered
-                            ? FontWeight.w600
-                            : FontWeight.normal)),
-              ),
-              if (widget.isBadge && Get.isRegistered<CartController>())
-                Obx(() {
-                  final count = Get.find<CartController>().itemCount;
-                  if (count == 0) return const SizedBox();
-                  return Container(
-                    width: 18, height: 18,
-                    decoration: const BoxDecoration(
-                        color: primaryRed, shape: BoxShape.circle),
-                    child: Center(
-                      child: Text('$count',
-                          style: const TextStyle(
-                              color:      Colors.white,
-                              fontSize:   9,
-                              fontWeight: FontWeight.w700)),
-                    ),
-                  );
-                }),
-            ],
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            margin:   const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+            padding:  const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+            decoration: BoxDecoration(
+              color: widget.isActive
+                  ? primaryRed.withOpacity(0.15)
+                  : _hovered
+                      ? Colors.white.withOpacity(0.12)
+                      : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                AnimatedScale(
+                  scale:    _hovered && !widget.isActive ? 1.1 : 1.0,
+                  duration: const Duration(milliseconds: 150),
+                  child:    Icon(widget.icon, color: color, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(widget.label,
+                      style: TextStyle(
+                          color:      color,
+                          fontSize:   13,
+                          fontWeight: widget.isActive || _hovered
+                              ? FontWeight.w600
+                              : FontWeight.normal)),
+                ),
+                if (widget.isBadge && Get.isRegistered<CartController>())
+                  Obx(() {
+                    final count = Get.find<CartController>().itemCount;
+                    if (count == 0) return const SizedBox();
+                    return Container(
+                      width: 18, height: 18,
+                      decoration: const BoxDecoration(
+                          color: primaryRed, shape: BoxShape.circle),
+                      child: Center(
+                        child: Text('$count',
+                            style: const TextStyle(
+                                color:      Colors.white,
+                                fontSize:   9,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    );
+                  }),
+              ],
+            ),
           ),
         ),
       ),

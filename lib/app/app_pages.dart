@@ -28,7 +28,8 @@ import '../modules/payment/views/paypal_login_view.dart';
 import '../modules/payment/views/paypal_confirm_view.dart';
 import '../modules/payment/views/payment_cancel_view.dart';
 import '../modules/wishlist/views/wishlist_page.dart';
-
+import '../modules/promo/views/promo_page.dart';
+import '../modules/promo/bindings/promo_binding.dart';
 abstract class AppPages {
   static const initial = '/login';
 
@@ -124,6 +125,11 @@ GetPage(
 GetPage(
   name: '/wishlist',
   page: () => WishlistPage(), // ← sans const
+),
+GetPage(
+  name:    '/admin/promo',
+  page:    () => PromoPage(),
+  binding: PromoBinding(),
 ),
   ];
 }

@@ -25,11 +25,14 @@ class ProductModel {
   final String? imageUrl;
   final bool isActive;
   final String categoryId;
-  final String? categoryName; // ← ajouté
+  final String? categoryName;
   final DateTime createdAt;
   final double averageRating;
   final int reviewCount;
   final List<ProductVariant> variants;
+  final double? largeur;
+  final double? longueur;
+  final double? epaisseur;
 
   ProductModel({
     required this.id,
@@ -40,11 +43,14 @@ class ProductModel {
     this.imageUrl,
     required this.isActive,
     required this.categoryId,
-    this.categoryName, // ← ajouté
+    this.categoryName,
     required this.createdAt,
     this.averageRating = 0.0,
     this.reviewCount = 0,
     this.variants = const [],
+    this.largeur,
+    this.longueur,
+    this.epaisseur,
   });
 
   factory ProductModel.fromJson(Map<String, dynamic> json) => ProductModel(
@@ -56,7 +62,7 @@ class ProductModel {
         imageUrl:     json['imageUrl'],
         isActive:     json['isActive'],
         categoryId:   json['categoryId'],
-        categoryName: json['category']?['name'] ?? json['categoryName'], // ← ajouté
+        categoryName: json['category']?['name'] ?? json['categoryName'],
         createdAt:    DateTime.parse(json['createdAt']),
         averageRating: json['averageRating'] != null
             ? double.parse(json['averageRating'].toString())
@@ -67,5 +73,26 @@ class ProductModel {
         variants: (json['variants'] as List<dynamic>? ?? [])
             .map((v) => ProductVariant.fromJson(v))
             .toList(),
+        largeur:   json['largeur'] != null
+            ? double.parse(json['largeur'].toString())
+            : null,
+        longueur:  json['longueur'] != null
+            ? double.parse(json['longueur'].toString())
+            : null,
+        epaisseur: json['epaisseur'] != null
+            ? double.parse(json['epaisseur'].toString())
+            : null,
       );
+
+  bool get hasDimensions =>
+      largeur != null && longueur != null && epaisseur != null;
+
+  String get largeurDisplay =>
+      largeur != null ? '${(largeur! / 100).toStringAsFixed(2)} m' : '—';
+
+  String get longueurDisplay =>
+      longueur != null ? '${(longueur! / 100).toStringAsFixed(2)} m' : '—';
+
+  String get epaisseurDisplay =>
+      epaisseur != null ? '${epaisseur!.toStringAsFixed(1)} cm' : '—';
 }

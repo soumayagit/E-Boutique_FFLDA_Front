@@ -29,7 +29,7 @@ class UserController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _loadTokenAndProfile(); // ← charge le token sauvegardé
+    _loadTokenAndProfile();
   }
 
   Future<void> _loadTokenAndProfile() async {
@@ -47,9 +47,28 @@ class UserController extends GetxController {
   }
 
   Map<String, String> get _headers => {
-    'Content-Type': 'application/json',
+    'Content-Type':  'application/json',
     'Authorization': 'Bearer $_token',
   };
+
+  // ── Méthode statique globale pour gérer les 401 ───────────────────────────
+  static Future<void> handleUnauthorized() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('access_token');
+    if (Get.isRegistered<UserController>()) {
+      Get.find<UserController>().user.value = null;
+    }
+    Get.offAllNamed('/login');
+    Get.snackbar(
+      'Session expirée',
+      'Veuillez vous reconnecter',
+      backgroundColor: const Color(0xFFE30613),
+      colorText:       Colors.white,
+      snackPosition:   SnackPosition.BOTTOM,
+      margin:          const EdgeInsets.all(16),
+      duration:        const Duration(seconds: 3),
+    );
+  }
 
   Future<void> getProfile() async {
     isLoading.value = true;
@@ -65,22 +84,13 @@ class UserController extends GetxController {
         lastNameCtrl.text  = user.value?.lastName  ?? '';
         phoneCtrl.text     = user.value?.phone     ?? '';
       } else if (response.statusCode == 401) {
-        // Token expiré → retour login
-        _clearTokenAndRedirect();
+        await handleUnauthorized();
       }
     } catch (e) {
       errorMessage.value = 'Erreur réseau';
     } finally {
       isLoading.value = false;
     }
-  }
-
-  Future<void> _clearTokenAndRedirect() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('access_token');
-    _token = null;
-    user.value = null;
-    Get.offAllNamed('/login');
   }
 
   Future<void> updateProfile() async {
@@ -102,11 +112,13 @@ class UserController extends GetxController {
         Get.snackbar(
           'Succès', 'Profil mis à jour',
           backgroundColor: const Color(0xFF1D9E75),
-          colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(16),
-          borderRadius: 8,
+          colorText:       Colors.white,
+          snackPosition:   SnackPosition.BOTTOM,
+          margin:          const EdgeInsets.all(16),
+          borderRadius:    8,
         );
+      } else if (response.statusCode == 401) {
+        await handleUnauthorized();
       } else {
         errorMessage.value = 'Erreur lors de la mise à jour';
       }
@@ -140,11 +152,13 @@ class UserController extends GetxController {
         Get.snackbar(
           'Succès', 'Mot de passe modifié',
           backgroundColor: const Color(0xFF1D9E75),
-          colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(16),
-          borderRadius: 8,
+          colorText:       Colors.white,
+          snackPosition:   SnackPosition.BOTTOM,
+          margin:          const EdgeInsets.all(16),
+          borderRadius:    8,
         );
+      } else if (response.statusCode == 401) {
+        await handleUnauthorized();
       } else {
         final body = jsonDecode(response.body);
         errorMessage.value = body['message'] ?? 'Erreur';
@@ -156,7 +170,7 @@ class UserController extends GetxController {
     }
   }
 
-  // ── ADMIN ──────────────────────────────────────────────────────────────
+  // ── ADMIN ──────────────────────────────────────────────────────────────────
 
   Future<void> fetchUsers() async {
     isLoading.value = true;
@@ -168,6 +182,8 @@ class UserController extends GetxController {
       if (response.statusCode == 200) {
         final List data = jsonDecode(response.body);
         users.value = data.map((u) => UserModel.fromJson(u)).toList();
+      } else if (response.statusCode == 401) {
+        await handleUnauthorized();
       }
     } catch (e) {
       errorMessage.value = 'Erreur réseau';
@@ -198,20 +214,22 @@ class UserController extends GetxController {
         Get.snackbar(
           'Succès', 'Rôle mis à jour',
           backgroundColor: const Color(0xFF1D9E75),
-          colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(16),
-          borderRadius: 8,
+          colorText:       Colors.white,
+          snackPosition:   SnackPosition.BOTTOM,
+          margin:          const EdgeInsets.all(16),
+          borderRadius:    8,
         );
+      } else if (response.statusCode == 401) {
+        await handleUnauthorized();
       }
     } catch (e) {
       Get.snackbar(
         'Erreur', 'Impossible de modifier le rôle',
         backgroundColor: Colors.redAccent,
-        colorText: Colors.white,
-        snackPosition: SnackPosition.BOTTOM,
-        margin: const EdgeInsets.all(16),
-        borderRadius: 8,
+        colorText:       Colors.white,
+        snackPosition:   SnackPosition.BOTTOM,
+        margin:          const EdgeInsets.all(16),
+        borderRadius:    8,
       );
     }
   }

@@ -3,39 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:e_boutique_front/core/widgets/main_layout.dart';
 import '../models/order_model.dart';
+import '../../users/controllers/user_controller.dart';
 
 const String kOrdersApiUrl = 'http://localhost:3000/api/v1';
-
-// ── Modèles ───────────────────────────────────────────────────────────────────
-
-
-class OrderAddress {
-  final String firstName;
-  final String lastName;
-  final String address;
-  final String city;
-  final String postalCode;
-  final String? phone;
-
-  OrderAddress({
-    required this.firstName,
-    required this.lastName,
-    required this.address,
-    required this.city,
-    required this.postalCode,
-    this.phone,
-  });
-
-  factory OrderAddress.fromJson(Map<String, dynamic> json) => OrderAddress(
-        firstName:  json['firstName'] ?? '',
-        lastName:   json['lastName'] ?? '',
-        address:    json['address'] ?? '',
-        city:       json['city'] ?? '',
-        postalCode: json['postalCode'] ?? '',
-        phone:      json['phone'],
-      );
-}
 
 // ── Controller ────────────────────────────────────────────────────────────────
 
@@ -73,8 +45,13 @@ class OrdersController extends GetxController {
       );
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
-        orders.assignAll(data.map((j) => OrderModel.fromJson(j)).toList());
-      } else {
+        orders.assignAll(
+            data.map((j) => OrderModel.fromJson(j)).toList());
+      }
+       else if (response.statusCode == 401) {
+  await UserController.handleUnauthorized(); // ← ajout
+  return;
+} else {
         error.value = 'Impossible de charger les commandes';
       }
     } catch (e) {
@@ -100,27 +77,28 @@ class OrdersController extends GetxController {
         Get.snackbar(
           'Succès', 'Statut mis à jour',
           backgroundColor: const Color(0xFF1D9E75),
-          colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(16),
-          duration: const Duration(seconds: 2),
+          colorText:       Colors.white,
+          snackPosition:   SnackPosition.BOTTOM,
+          margin:          const EdgeInsets.all(16),
+          duration:        const Duration(seconds: 2),
         );
       } else {
         Get.snackbar('Erreur', 'Impossible de modifier le statut',
             backgroundColor: const Color(0xFFE30613),
-            colorText: Colors.white,
-            snackPosition: SnackPosition.BOTTOM,
-            margin: const EdgeInsets.all(16));
+            colorText:       Colors.white,
+            snackPosition:   SnackPosition.BOTTOM,
+            margin:          const EdgeInsets.all(16));
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Erreur de connexion',
           snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(16));
+          margin:        const EdgeInsets.all(16));
     }
   }
 
   int get totalCount     => orders.length;
-  int get deliveredCount => orders.where((o) => o.status == 'DELIVERED').length;
+  int get deliveredCount =>
+      orders.where((o) => o.status == 'DELIVERED').length;
   int get activeCount    => orders.where((o) =>
       o.status != 'DELIVERED' && o.status != 'CANCELLED').length;
 }
@@ -222,7 +200,9 @@ Color paymentStatusBg(String status) {
 }
 
 String formatDate(DateTime date) =>
-    '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+    '${date.day.toString().padLeft(2, '0')}/'
+    '${date.month.toString().padLeft(2, '0')}/'
+    '${date.year}';
 
 // ── Page liste commandes ──────────────────────────────────────────────────────
 
@@ -250,118 +230,83 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   @override
-  void dispose() {
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF0F2F5),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildAppBar(),
-            Expanded(
-              child: Obx(() {
-                if (controller.isLoading.value) {
-                  return const Center(
-                      child: CircularProgressIndicator(color: primaryDark));
-                }
-                if (controller.error.value.isNotEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.error_outline,
-                            color: Colors.grey, size: 48),
-                        const SizedBox(height: 12),
-                        Text(controller.error.value,
-                            style: const TextStyle(color: Colors.grey)),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: () =>
-                              controller.loadOrders(isAdmin: widget.isAdmin),
-                          style: ElevatedButton.styleFrom(
-                              backgroundColor: primaryDark),
-                          child: const Text('Réessayer',
-                              style: TextStyle(color: Colors.white)),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                if (controller.orders.isEmpty) return _buildEmpty();
-                return RefreshIndicator(
-                  onRefresh: () =>
+    return MainLayout(
+      title: widget.isAdmin ? 'Toutes les commandes' : 'Mes commandes',
+      child: Obx(() {
+        if (controller.isLoading.value) {
+          return const Center(
+              child: CircularProgressIndicator(color: primaryDark));
+        }
+        if (controller.error.value.isNotEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline,
+                    color: Colors.grey, size: 48),
+                const SizedBox(height: 12),
+                Text(controller.error.value,
+                    style: const TextStyle(color: Colors.grey)),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () =>
                       controller.loadOrders(isAdmin: widget.isAdmin),
-                  child: SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 900),
-                        child: Column(
-                          children: [
-                            _buildStats(),
-                            const SizedBox(height: 16),
-                            ...controller.orders
-                                .map((o) => _buildOrderCard(o, context)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryDark),
+                  child: const Text('Réessayer',
+                      style: TextStyle(color: Colors.white)),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAppBar() {
-    return Container(
-      color: primaryDark,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: const Icon(Icons.arrow_back,
-                color: Colors.white, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              widget.isAdmin ? 'Toutes les commandes' : 'Mes commandes',
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700),
+          );
+        }
+        if (controller.orders.isEmpty) return _buildEmpty();
+        return RefreshIndicator(
+          onRefresh: () =>
+              controller.loadOrders(isAdmin: widget.isAdmin),
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: Column(
+                  children: [
+                    _buildStats(),
+                    const SizedBox(height: 16),
+                    ...controller.orders
+                        .map((o) => _buildOrderCard(o, context)),
+                  ],
+                ),
+              ),
             ),
           ),
-          GestureDetector(
-            onTap: () => controller.loadOrders(isAdmin: widget.isAdmin),
-            child: const Icon(Icons.refresh, color: Colors.white, size: 22),
-          ),
-        ],
-      ),
+        );
+      }),
     );
   }
 
   Widget _buildStats() {
     return Obx(() => Row(
       children: [
-        Expanded(child: _buildStatCard('${controller.totalCount}',
-            'Total', const Color(0xFFD6DCF0), const Color(0xFF0D1B3E))),
+        Expanded(child: _buildStatCard(
+            '${controller.totalCount}',
+            'Total',
+            const Color(0xFFD6DCF0),
+            const Color(0xFF0D1B3E))),
         const SizedBox(width: 10),
-        Expanded(child: _buildStatCard('${controller.deliveredCount}',
-            'Livrées', const Color(0xFFB8E8D4), const Color(0xFF085041))),
+        Expanded(child: _buildStatCard(
+            '${controller.deliveredCount}',
+            'Livrées',
+            const Color(0xFFB8E8D4),
+            const Color(0xFF085041))),
         const SizedBox(width: 10),
-        Expanded(child: _buildStatCard('${controller.activeCount}',
-            'En cours', const Color(0xFFFFE0B2), const Color(0xFFE65100))),
+        Expanded(child: _buildStatCard(
+            '${controller.activeCount}',
+            'En cours',
+            const Color(0xFFFFE0B2),
+            const Color(0xFFE65100))),
       ],
     ));
   }
@@ -371,7 +316,7 @@ class _OrdersPageState extends State<OrdersPage> {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 16),
       decoration: BoxDecoration(
-        color: bg,
+        color:        bg,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: textColor.withOpacity(0.2)),
       ),
@@ -379,15 +324,15 @@ class _OrdersPageState extends State<OrdersPage> {
         children: [
           Text(value,
               style: TextStyle(
-                  fontSize: 24,
+                  fontSize:   24,
                   fontWeight: FontWeight.w800,
-                  color: textColor)),
+                  color:      textColor)),
           const SizedBox(height: 3),
           Text(label,
               style: TextStyle(
-                  fontSize: 12,
+                  fontSize:   12,
                   fontWeight: FontWeight.w500,
-                  color: textColor.withOpacity(0.7))),
+                  color:      textColor.withOpacity(0.7))),
         ],
       ),
     );
@@ -403,9 +348,9 @@ class _OrdersPageState extends State<OrdersPage> {
           const SizedBox(height: 16),
           const Text('Aucune commande',
               style: TextStyle(
-                  fontSize: 18,
+                  fontSize:   18,
                   fontWeight: FontWeight.w600,
-                  color: Colors.grey)),
+                  color:      Colors.grey)),
           const SizedBox(height: 24),
           ElevatedButton(
             onPressed: () => Get.offAllNamed('/home'),
@@ -446,16 +391,16 @@ class _OrdersPageState extends State<OrdersPage> {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color:        Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFF0F0F0)),
+          border:       Border.all(color: const Color(0xFFF0F0F0)),
         ),
         child: Row(
           children: [
             Container(
               width: 48, height: 48,
               decoration: BoxDecoration(
-                color: bg,
+                color:        bg,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: color, size: 24),
@@ -470,26 +415,25 @@ class _OrdersPageState extends State<OrdersPage> {
                       Text(
                         'N° ${order.id.substring(0, 8).toUpperCase()}',
                         style: const TextStyle(
-                            fontSize: 14,
+                            fontSize:   14,
                             fontWeight: FontWeight.w700,
-                            color: primaryDark),
+                            color:      primaryDark),
                       ),
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
-                          color: bg,
+                          color:        bg,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(label,
                             style: TextStyle(
-                                fontSize: 11,
+                                fontSize:   11,
                                 fontWeight: FontWeight.w600,
-                                color: color)),
+                                color:      color)),
                       ),
                       const SizedBox(width: 6),
-                      // Badge méthode paiement
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
@@ -501,15 +445,17 @@ class _OrdersPageState extends State<OrdersPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(paymentMethodIcon(order.paymentMethod),
-                                size: 11,
-                                color: paymentStatusColor(order.paymentStatus)),
+                                size:  11,
+                                color: paymentStatusColor(
+                                    order.paymentStatus)),
                             const SizedBox(width: 4),
                             Text(
                               paymentMethodLabel(order.paymentMethod),
                               style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize:   11,
                                   fontWeight: FontWeight.w600,
-                                  color: paymentStatusColor(order.paymentStatus)),
+                                  color: paymentStatusColor(
+                                      order.paymentStatus)),
                             ),
                           ],
                         ),
@@ -521,7 +467,8 @@ class _OrdersPageState extends State<OrdersPage> {
                     widget.isAdmin && order.customerName != null
                         ? '${order.customerName} · $count article${count > 1 ? 's' : ''} · ${formatDate(order.createdAt)}'
                         : '$count article${count > 1 ? 's' : ''} · ${formatDate(order.createdAt)}',
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    style: const TextStyle(
+                        fontSize: 12, color: Colors.grey),
                   ),
                 ],
               ),
@@ -531,9 +478,9 @@ class _OrdersPageState extends State<OrdersPage> {
               children: [
                 Text('${order.total.toStringAsFixed(2)} €',
                     style: const TextStyle(
-                        fontSize: 15,
+                        fontSize:   15,
                         fontWeight: FontWeight.w700,
-                        color: primaryRed)),
+                        color:      primaryRed)),
                 const SizedBox(height: 4),
                 const Icon(Icons.chevron_right,
                     color: Colors.grey, size: 18),
@@ -549,8 +496,8 @@ class _OrdersPageState extends State<OrdersPage> {
 // ── Page détail commande ──────────────────────────────────────────────────────
 
 class OrderDetailPage extends StatefulWidget {
-  final OrderModel order;
-  final bool       isAdmin;
+  final OrderModel   order;
+  final bool         isAdmin;
   final VoidCallback? onStatusChanged;
 
   const OrderDetailPage({
@@ -598,22 +545,22 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           'Succès',
           'Statut mis à jour → ${statusLabel(newStatus)}',
           backgroundColor: const Color(0xFF1D9E75),
-          colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(16),
-          duration: const Duration(seconds: 2),
+          colorText:       Colors.white,
+          snackPosition:   SnackPosition.BOTTOM,
+          margin:          const EdgeInsets.all(16),
+          duration:        const Duration(seconds: 2),
         );
       } else {
         Get.snackbar('Erreur', 'Impossible de modifier le statut',
             backgroundColor: primaryRed,
-            colorText: Colors.white,
-            snackPosition: SnackPosition.BOTTOM,
-            margin: const EdgeInsets.all(16));
+            colorText:       Colors.white,
+            snackPosition:   SnackPosition.BOTTOM,
+            margin:          const EdgeInsets.all(16));
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Erreur de connexion',
           snackPosition: SnackPosition.BOTTOM,
-          margin: const EdgeInsets.all(16));
+          margin:        const EdgeInsets.all(16));
     } finally {
       setState(() => isUpdating = false);
     }
@@ -641,7 +588,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         const SizedBox(height: 12),
                         _buildAddressCard(),
                         const SizedBox(height: 12),
-                        _buildPaymentCard(), // ← ajout
+                        _buildPaymentCard(),
                         const SizedBox(height: 12),
                         _buildTotalCard(),
                         const SizedBox(height: 24),
@@ -673,8 +620,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             child: Text(
               'Commande ${widget.order.id.substring(0, 8).toUpperCase()}',
               style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
+                  color:      Colors.white,
+                  fontSize:   17,
                   fontWeight: FontWeight.w700),
             ),
           ),
@@ -692,9 +639,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color:        Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
+        border:       Border.all(color: const Color(0xFFF0F0F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -704,21 +651,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             children: [
               const Text('Statut',
                   style: TextStyle(
-                      fontSize: 14,
+                      fontSize:   14,
                       fontWeight: FontWeight.w700,
-                      color: primaryDark)),
+                      color:      primaryDark)),
               Container(
                 padding: const EdgeInsets.symmetric(
                     horizontal: 12, vertical: 5),
                 decoration: BoxDecoration(
-                  color: bg,
+                  color:        bg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(label,
                     style: TextStyle(
-                        fontSize: 13,
+                        fontSize:   13,
                         fontWeight: FontWeight.w600,
-                        color: color)),
+                        color:      color)),
               ),
             ],
           ),
@@ -747,8 +694,8 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 SizedBox(width: 6),
                 Text('Gestion admin — changer le statut',
                     style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey,
+                        fontSize:   12,
+                        color:      Colors.grey,
                         fontWeight: FontWeight.w500)),
               ],
             ),
@@ -758,7 +705,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     child: CircularProgressIndicator(
                         color: primaryDark, strokeWidth: 2))
                 : Wrap(
-                    spacing: 6,
+                    spacing:    6,
                     runSpacing: 6,
                     children: [
                       _buildStatusBtn('PENDING',   'En attente'),
@@ -781,10 +728,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     return GestureDetector(
       onTap: isActive ? null : () => _updateStatus(status),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+            horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: isActive
-              ? (isCancel ? const Color(0xFFA32D2D) : primaryDark)
+              ? (isCancel
+                  ? const Color(0xFFA32D2D)
+                  : primaryDark)
               : isCancel
                   ? const Color(0xFFFCEBEB)
                   : const Color(0xFFF0F2F5),
@@ -797,17 +747,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     : const Color(0xFFE0E0E0),
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: isActive
-                  ? Colors.white
-                  : isCancel
-                      ? const Color(0xFFA32D2D)
-                      : Colors.grey[700]),
-        ),
+        child: Text(label,
+            style: TextStyle(
+                fontSize:   12,
+                fontWeight: FontWeight.w600,
+                color: isActive
+                    ? Colors.white
+                    : isCancel
+                        ? const Color(0xFFA32D2D)
+                        : Colors.grey[700])),
       ),
     );
   }
@@ -836,7 +784,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         final stepIndex = i ~/ 2;
         final isDone    = currentIndex > stepIndex;
         final isActive  = currentIndex == stepIndex;
-
         return Column(
           children: [
             Container(
@@ -845,7 +792,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 shape: BoxShape.circle,
                 color: isDone
                     ? const Color(0xFF1D9E75)
-                    : isActive ? primaryDark : const Color(0xFFE0E0E0),
+                    : isActive
+                        ? primaryDark
+                        : const Color(0xFFE0E0E0),
               ),
               child: Center(
                 child: isDone
@@ -853,16 +802,20 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                         color: Colors.white, size: 14)
                     : Text('${stepIndex + 1}',
                         style: TextStyle(
-                            fontSize: 11,
-                            color: isActive ? Colors.white : Colors.grey,
+                            fontSize:   11,
+                            color:      isActive
+                                ? Colors.white
+                                : Colors.grey,
                             fontWeight: FontWeight.w600)),
               ),
             ),
             const SizedBox(height: 4),
             Text(labels[stepIndex],
                 style: TextStyle(
-                    fontSize: 10,
-                    color: isDone || isActive ? primaryDark : Colors.grey,
+                    fontSize:   10,
+                    color:      isDone || isActive
+                        ? primaryDark
+                        : Colors.grey,
                     fontWeight: isDone || isActive
                         ? FontWeight.w600
                         : FontWeight.normal)),
@@ -874,21 +827,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   Widget _buildItemsCard() {
     return Container(
-      width: double.infinity,
+      width:   double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color:        Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
+        border:       Border.all(color: const Color(0xFFF0F0F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Articles commandés',
               style: TextStyle(
-                  fontSize: 14,
+                  fontSize:   14,
                   fontWeight: FontWeight.w700,
-                  color: primaryDark)),
+                  color:      primaryDark)),
           const SizedBox(height: 14),
           ...widget.order.items.map((item) => Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -897,7 +850,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 Container(
                   width: 44, height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEEF1F8),
+                    color:        const Color(0xFFEEF1F8),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(Icons.shopping_bag_outlined,
@@ -910,9 +863,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                     children: [
                       Text(item.productName,
                           style: const TextStyle(
-                              fontSize: 13,
+                              fontSize:   13,
                               fontWeight: FontWeight.w600,
-                              color: primaryDark)),
+                              color:      primaryDark)),
                       if (item.size != null)
                         Text('Taille : ${item.size}',
                             style: const TextStyle(
@@ -925,9 +878,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 ),
                 Text('${item.subtotal.toStringAsFixed(2)} €',
                     style: const TextStyle(
-                        fontSize: 14,
+                        fontSize:   14,
                         fontWeight: FontWeight.w700,
-                        color: primaryRed)),
+                        color:      primaryRed)),
               ],
             ),
           )),
@@ -938,21 +891,21 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   Widget _buildAddressCard() {
     return Container(
-      width: double.infinity,
+      width:   double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color:        Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
+        border:       Border.all(color: const Color(0xFFF0F0F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Adresse de livraison',
               style: TextStyle(
-                  fontSize: 14,
+                  fontSize:   14,
                   fontWeight: FontWeight.w700,
-                  color: primaryDark)),
+                  color:      primaryDark)),
           const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -965,18 +918,20 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${widget.order.address.firstName} ${widget.order.address.lastName}',
+                      '${widget.order.address.firstName} '
+                      '${widget.order.address.lastName}',
                       style: const TextStyle(
-                          fontSize: 13,
+                          fontSize:   13,
                           fontWeight: FontWeight.w600,
-                          color: primaryDark),
+                          color:      primaryDark),
                     ),
                     const SizedBox(height: 2),
                     Text(widget.order.address.address,
                         style: const TextStyle(
                             fontSize: 13, color: Colors.grey)),
                     Text(
-                      '${widget.order.address.postalCode} ${widget.order.address.city}',
+                      '${widget.order.address.postalCode} '
+                      '${widget.order.address.city}',
                       style: const TextStyle(
                           fontSize: 13, color: Colors.grey),
                     ),
@@ -1002,29 +957,28 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final pBg      = paymentStatusBg(pmStatus);
 
     return Container(
-      width: double.infinity,
+      width:   double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color:        Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
+        border:       Border.all(color: const Color(0xFFF0F0F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Paiement',
               style: TextStyle(
-                  fontSize: 14,
+                  fontSize:   14,
                   fontWeight: FontWeight.w700,
-                  color: primaryDark)),
+                  color:      primaryDark)),
           const SizedBox(height: 14),
-
           Row(
             children: [
               Container(
                 width: 40, height: 40,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF1F8),
+                  color:        const Color(0xFFEEF1F8),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(paymentMethodIcon(method),
@@ -1040,9 +994,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                             fontSize: 11, color: Colors.grey)),
                     Text(paymentMethodLabel(method),
                         style: const TextStyle(
-                            fontSize: 14,
+                            fontSize:   14,
                             fontWeight: FontWeight.w600,
-                            color: primaryDark)),
+                            color:      primaryDark)),
                   ],
                 ),
               ),
@@ -1050,21 +1004,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: pBg,
+                  color:        pBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   paymentStatusLabel(pmStatus),
                   style: TextStyle(
-                      fontSize: 12,
+                      fontSize:   12,
                       fontWeight: FontWeight.w600,
-                      color: pColor),
+                      color:      pColor),
                 ),
               ),
             ],
           ),
-
-          // Message COD
           if (method == 'cod') ...[
             const SizedBox(height: 12),
             Container(
@@ -1091,8 +1043,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               ),
             ),
           ],
-
-          // Message PayPal simulé
           if (method == 'paypal') ...[
             const SizedBox(height: 12),
             Container(
@@ -1119,8 +1069,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               ),
             ),
           ],
-
-          // Message Stripe simulé
           if (method == 'card') ...[
             const SizedBox(height: 12),
             Container(
@@ -1156,12 +1104,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final totalTVA = widget.order.total * 0.20 / 1.20;
 
     return Container(
-      width: double.infinity,
+      width:   double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color:        Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
+        border:       Border.all(color: const Color(0xFFF0F0F0)),
       ),
       child: Column(
         children: [
@@ -1176,14 +1124,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             children: [
               const Text('Total TTC',
                   style: TextStyle(
-                      fontSize: 16,
+                      fontSize:   16,
                       fontWeight: FontWeight.w700,
-                      color: primaryDark)),
+                      color:      primaryDark)),
               Text('${widget.order.total.toStringAsFixed(2)} €',
                   style: const TextStyle(
-                      fontSize: 18,
+                      fontSize:   18,
                       fontWeight: FontWeight.w800,
-                      color: primaryRed)),
+                      color:      primaryRed)),
             ],
           ),
           const SizedBox(height: 6),
@@ -1192,9 +1140,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             child: Text(
               'dont TVA 20% : ${totalTVA.toStringAsFixed(2)} €',
               style: const TextStyle(
-                  fontSize: 11,
-                  color: Colors.grey,
-                  fontStyle: FontStyle.italic),
+                  fontSize:   11,
+                  color:      Colors.grey,
+                  fontStyle:  FontStyle.italic),
             ),
           ),
         ],
@@ -1210,9 +1158,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             style: const TextStyle(fontSize: 13, color: Colors.grey)),
         Text(value,
             style: const TextStyle(
-                fontSize: 13,
+                fontSize:   13,
                 fontWeight: FontWeight.w600,
-                color: primaryDark)),
+                color:      primaryDark)),
       ],
     );
   }
