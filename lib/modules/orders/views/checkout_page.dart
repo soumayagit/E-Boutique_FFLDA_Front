@@ -8,6 +8,7 @@ import '../models/order_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/foundation.dart';
 import '../../users/controllers/user_controller.dart';
+import '../../cart/controllers/cart_controller.dart';
 
 const String kCheckoutApiUrl = 'http://localhost:3000/api/v1';
 
@@ -21,6 +22,16 @@ class CheckoutController extends GetxController {
   final error                = ''.obs;
   final order                = Rxn<OrderModel>();
   final paymentMethod        = PaymentMethod.card.obs;
+
+  // ── Validation admin (tapis sur-mesure) ─────────────────────────
+  final isAwaitingValidation = false.obs;
+
+  bool get requiresValidation {
+    if (Get.isRegistered<CartController>()) {
+      return Get.find<CartController>().requiresValidation;
+    }
+    return false;
+  }
 
   // Promo
   final promoCode       = ''.obs;
@@ -52,13 +63,14 @@ class CheckoutController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    orderCreated         = false;
-    buttonDisabled.value = false;
-    error.value          = '';
-    step.value           = 1;
-    order.value          = null;
-    promoResult.value    = null;
-    promoError.value     = '';
+    orderCreated               = false;
+    buttonDisabled.value       = false;
+    error.value                = '';
+    step.value                 = 1;
+    order.value                = null;
+    promoResult.value          = null;
+    promoError.value           = '';
+    isAwaitingValidation.value = false;
   }
 
   Future<String?> _getToken() async {
@@ -200,8 +212,14 @@ class CheckoutController extends GetxController {
     return isValid;
   }
 
+  // ── Navigation adresse → paiement OU validation admin ────────────
   void goToPayment() {
-    if (validateAddress()) step.value = 2;
+    if (!validateAddress()) return;
+    if (requiresValidation) {
+      _submitForAdminValidation();
+    } else {
+      step.value = 2;
+    }
   }
 
   void goBack() {
@@ -248,6 +266,83 @@ class CheckoutController extends GetxController {
     }
   }
 
+  // ── Commande sur-mesure : envoi pour validation admin ────────────
+  // Crée la commande (statut AWAITING_ADMIN_REVIEW côté backend) sans
+  // jamais initier de session de paiement. Le client sera notifié une
+  // fois la commande validée/chiffrée par un administrateur.
+ Future<void> _submitForAdminValidation() async {
+    if (buttonDisabled.value || isLoading.value) return;
+    buttonDisabled.value = true;
+    isLoading.value      = true;
+    error.value          = '';
+
+    try {
+      final token    = await _getToken();
+      final response = await http.post(
+        Uri.parse('$kCheckoutApiUrl/orders'),
+        headers: {
+          'Content-Type':  'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'firstName':     firstNameCtrl.text.trim(),
+          'lastName':      lastNameCtrl.text.trim(),
+          'address':       addressCtrl.text.trim(),
+          'city':          cityCtrl.text.trim(),
+          'postalCode':    postalCodeCtrl.text.trim(),
+          'phone':         phoneCtrl.text.trim(),
+          'notes':         notesCtrl.text.trim(),
+          'paymentMethod': 'card', // sans effet : le paiement est bloqué tant que non validé
+          if (promoCode.value.isNotEmpty) 'promoCode': promoCode.value,
+        }),
+      );
+
+      if (response.statusCode == 401) {
+        await UserController.handleUnauthorized();
+        buttonDisabled.value = false;
+        isLoading.value      = false;
+        return;
+      }
+
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        final body  = jsonDecode(response.body);
+        error.value = body['message'] is List
+            ? (body['message'] as List).join(', ')
+            : body['message'] ?? 'Erreur lors de l\'envoi';
+        buttonDisabled.value = false;
+        isLoading.value      = false;
+        return;
+      }
+
+      orderCreated               = true;
+      order.value                = OrderModel.fromJson(jsonDecode(response.body));
+      isAwaitingValidation.value = true;
+if (Get.isRegistered<CartController>()) {
+  Get.find<CartController>().loadCart();
+}
+      // ── Redirection directe vers "Mes commandes" ──────────────────
+      // Le client voit immédiatement sa commande avec le statut
+      // AWAITING_ADMIN_REVIEW, sans passer par l'écran de confirmation
+      // du checkout.
+      Get.snackbar(
+        'Commande envoyée',
+        'Votre commande sur-mesure a été transmise pour validation. '
+        'Vous serez notifié une fois le devis prêt.',
+        backgroundColor: const Color(0xFF185FA5),
+        colorText:       Colors.white,
+        snackPosition:   SnackPosition.TOP,
+        margin:          const EdgeInsets.all(16),
+        duration:        const Duration(seconds: 4),
+      );
+
+      Get.offAllNamed('/orders');
+    } catch (e) {
+      error.value           = 'Erreur: $e';
+      buttonDisabled.value  = false;
+    } finally {
+      isLoading.value = false;
+    }
+  }
   Future<void> _processPaypalOrder() async {
     if (orderCreated) {
       Get.toNamed('/paypal-login', arguments: {
@@ -296,7 +391,10 @@ class CheckoutController extends GetxController {
 
       orderCreated = true;
       order.value  = OrderModel.fromJson(jsonDecode(orderResponse.body));
-
+// ── Rafraîchit le badge panier ──────────────────────────────────
+if (Get.isRegistered<CartController>()) {
+  Get.find<CartController>().loadCart();
+}
       final paypalResponse = await http.post(
         Uri.parse('$kCheckoutApiUrl/payment/paypal/create-order'),
         headers: {
@@ -381,7 +479,10 @@ class CheckoutController extends GetxController {
 
       orderCreated = true;
       order.value  = OrderModel.fromJson(jsonDecode(response.body));
-
+// ── Rafraîchit le badge panier  ──────────────────────────────────
+if (Get.isRegistered<CartController>()) {
+  Get.find<CartController>().loadCart();
+}
       if (paymentMethod.value == PaymentMethod.card) {
         await _processStripeCheckout();
       } else {
@@ -671,26 +772,80 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
               ),
               const SizedBox(height: 12),
+              // ── Bandeau info si commande sur-mesure ─────────────────
+              Obx(() => controller.requiresValidation
+                  ? Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color:        const Color(0xFFE6F1FB),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.info_outline,
+                              color: primaryBlue, size: 16),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Votre panier contient un article sur-mesure. '
+                              'Il sera d\'abord examiné par notre équipe, '
+                              'qui vous enverra un devis avant tout paiement.',
+                              style: TextStyle(
+                                  fontSize: 12, color: primaryBlue),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox()),
               SizedBox(
                 width: double.infinity,
                 height: 52,
-                child: ElevatedButton.icon(
+                child: Obx(() => ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryDark,
+                    backgroundColor: controller.buttonDisabled.value
+                        ? Colors.grey
+                        : (controller.requiresValidation
+                            ? primaryBlue
+                            : primaryDark),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                   ),
-                  onPressed: controller.goToPayment,
-                  icon: const Icon(Icons.arrow_forward,
-                      color: Colors.white, size: 18),
-                  label: const Text('Continuer vers le paiement',
-                      style: TextStyle(
+                  onPressed: controller.isLoading.value ||
+                          controller.buttonDisabled.value
+                      ? null
+                      : controller.goToPayment,
+                  icon: controller.isLoading.value
+                      ? const SizedBox(
+                          width: 18, height: 18,
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 2))
+                      : Icon(
+                          controller.requiresValidation
+                              ? Icons.send_outlined
+                              : Icons.arrow_forward,
+                          color: Colors.white, size: 18),
+                  label: Text(
+                      controller.requiresValidation
+                          ? 'Envoyer pour validation'
+                          : 'Continuer vers le paiement',
+                      style: const TextStyle(
                           color:      Colors.white,
                           fontSize:   15,
                           fontWeight: FontWeight.w600)),
-                ),
+                )),
               ),
+              Obx(() => controller.error.value.isNotEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(controller.error.value,
+                          style: const TextStyle(
+                              color: primaryRed, fontSize: 13)),
+                    )
+                  : const SizedBox()),
             ],
           ),
         ),
@@ -1190,33 +1345,59 @@ class _CheckoutPageState extends State<CheckoutPage> {
           child: Column(
             children: [
               const SizedBox(height: 24),
-              Container(
-                width: 72, height: 72,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFFE1F5EE),
-                ),
-                child: const Icon(Icons.check,
-                    color: Color(0xFF085041), size: 36),
-              ),
-              const SizedBox(height: 16),
-              const Text('Commande confirmée !',
-                  style: TextStyle(
-                      fontSize:   22,
-                      fontWeight: FontWeight.w700,
-                      color:      primaryDark)),
-              const SizedBox(height: 8),
-              Obx(() => Text(
-                'N° ${controller.order.value?.id.substring(0, 8).toUpperCase() ?? ''}',
-                style: const TextStyle(
-                    fontSize: 14, color: Colors.grey),
-              )),
-              const SizedBox(height: 4),
-              const Text(
-                'Un email de confirmation vous a été envoyé',
-                style:     TextStyle(fontSize: 13, color: Colors.grey),
-                textAlign: TextAlign.center,
-              ),
+              Obx(() {
+                final awaiting = controller.isAwaitingValidation.value;
+                return Column(
+                  children: [
+                    Container(
+                      width: 72, height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: awaiting
+                            ? const Color(0xFFE6F1FB)
+                            : const Color(0xFFE1F5EE),
+                      ),
+                      child: Icon(
+                        awaiting
+                            ? Icons.hourglass_top_outlined
+                            : Icons.check,
+                        color: awaiting
+                            ? const Color(0xFF185FA5)
+                            : const Color(0xFF085041),
+                        size: 36,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      awaiting
+                          ? 'Commande envoyée pour validation'
+                          : 'Commande confirmée !',
+                      style: const TextStyle(
+                          fontSize:   22,
+                          fontWeight: FontWeight.w700,
+                          color:      primaryDark),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'N° ${controller.order.value?.id.substring(0, 8).toUpperCase() ?? ''}',
+                      style: const TextStyle(
+                          fontSize: 14, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      awaiting
+                          ? 'Votre commande contient un article sur-mesure. '
+                            'Notre équipe va l\'examiner et vous enverra un '
+                            'devis avant tout paiement.'
+                          : 'Un email de confirmation vous a été envoyé',
+                      style:     const TextStyle(
+                          fontSize: 13, color: Colors.grey),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                );
+              }),
               const SizedBox(height: 24),
               Obx(() {
                 final ord = controller.order.value;
@@ -1337,37 +1518,40 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 );
               }),
               const SizedBox(height: 16),
-              Container(
-                width:   double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color:        const Color(0xFFF8F9FA),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: const Color(0xFFF0F0F0)),
-                ),
-                child: Row(
-                  children: const [
-                    Icon(Icons.local_shipping_outlined,
-                        color: primaryBlue, size: 20),
-                    SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Livraison estimée',
-                            style: TextStyle(
-                                fontSize:   13,
-                                fontWeight: FontWeight.w600,
-                                color:      primaryDark)),
-                        Text('2 à 4 jours ouvrés · Colissimo',
-                            style: TextStyle(
-                                fontSize: 12,
-                                color:    Colors.grey)),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              // ── Bloc livraison masqué si en attente de validation ────
+              Obx(() => controller.isAwaitingValidation.value
+                  ? const SizedBox()
+                  : Container(
+                      width:   double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color:        const Color(0xFFF8F9FA),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: const Color(0xFFF0F0F0)),
+                      ),
+                      child: Row(
+                        children: const [
+                          Icon(Icons.local_shipping_outlined,
+                              color: primaryBlue, size: 20),
+                          SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Livraison estimée',
+                                  style: TextStyle(
+                                      fontSize:   13,
+                                      fontWeight: FontWeight.w600,
+                                      color:      primaryDark)),
+                              Text('2 à 4 jours ouvrés · Colissimo',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color:    Colors.grey)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    )),
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity, height: 52,

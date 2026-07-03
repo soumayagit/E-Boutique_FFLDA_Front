@@ -1,13 +1,14 @@
-import 'package:e_boutique_front/core/widgets/main_layout.dart'; // ← ajout
+import 'package:e_boutique_front/core/widgets/main_layout.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:e_boutique_front/core/widgets/main_layout.dart';
 import '../controllers/product_controller.dart';
 import '../models/product_model.dart';
 import 'product_detail_page.dart';
+import '../../cart/controllers/cart_controller.dart';
+
 class ProductsPage extends StatelessWidget {
   const ProductsPage({Key? key}) : super(key: key);
 
@@ -301,6 +302,9 @@ class ProductsPage extends StatelessWidget {
                         color:      primaryRed,
                       )),
                   GestureDetector(
+                    // ── Correction : passe par CartController au lieu ────
+                    // d'un appel HTTP direct dupliqué, pour que le badge
+                    // panier et la page panier se mettent à jour immédiatement.
                     onTap: () async {
                       final prefs = await SharedPreferences.getInstance();
                       final token = prefs.getString('access_token');
@@ -311,26 +315,11 @@ class ProductsPage extends StatelessWidget {
                             margin:        const EdgeInsets.all(16));
                         return;
                       }
-                      final response = await http.post(
-                        Uri.parse('http://localhost:3000/api/v1/cart/items'),
-                        headers: {
-                          'Content-Type':  'application/json',
-                          'Authorization': 'Bearer $token',
-                        },
-                        body: jsonEncode({
-                          'productId': product.id,
-                          'quantity':  1,
-                        }),
-                      );
-                      if (response.statusCode == 200 ||
-                          response.statusCode == 201) {
-                        Get.snackbar('Panier', 'Article ajouté au panier',
-                            snackPosition:   SnackPosition.BOTTOM,
-                            backgroundColor: const Color(0xFF1D9E75),
-                            colorText:       Colors.white,
-                            margin:          const EdgeInsets.all(16),
-                            duration:        const Duration(seconds: 2));
+                      if (!Get.isRegistered<CartController>()) {
+                        Get.put(CartController());
                       }
+                      await Get.find<CartController>()
+                          .addItem(product.id, 1);
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(

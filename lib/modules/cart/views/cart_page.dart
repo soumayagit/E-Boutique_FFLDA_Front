@@ -308,28 +308,78 @@ class CartPage extends GetView<CartController> {
     );
   }
 
-  Widget _buildCheckoutButton() {
-    return SizedBox(
-      width:  double.infinity,
-      height: 52,
-      child: ElevatedButton.icon(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: primaryDark,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10)),
+Widget _buildCheckoutButton() {
+  return Obx(() {
+    final needsValidation = controller.requiresValidation;
+
+    return Column(
+      children: [
+        if (needsValidation) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color:        const Color(0xFFE6F1FB),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline,
+                    color: Color(0xFF185FA5), size: 16),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Votre panier contient un article sur-mesure. '
+                    'Il sera d\'abord examiné par notre équipe, qui vous '
+                    'enverra un devis avant tout paiement.',
+                    style: TextStyle(
+                        fontSize: 12, color: Color(0xFF185FA5)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        SizedBox(
+          width:  double.infinity,
+          height: 52,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: needsValidation
+                  ? const Color(0xFF185FA5)
+                  : primaryDark,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => needsValidation
+                ? _submitForValidation()
+                : Get.toNamed('/checkout'),
+            icon: Icon(
+                needsValidation
+                    ? Icons.send_outlined
+                    : Icons.credit_card,
+                color: Colors.white, size: 20),
+            label: Text(
+                needsValidation
+                    ? 'Envoyer pour validation'
+                    : 'Passer la commande',
+                style: const TextStyle(
+                    color:      Colors.white,
+                    fontSize:   15,
+                    fontWeight: FontWeight.w700)),
+          ),
         ),
-        onPressed: () => Get.toNamed('/checkout'),
-        icon: const Icon(Icons.credit_card,
-            color: Colors.white, size: 20),
-        label: const Text('Passer la commande',
-            style: TextStyle(
-                color:      Colors.white,
-                fontSize:   15,
-                fontWeight: FontWeight.w700)),
-      ),
+      ],
     );
-  }
+  });
+}
+
+// ── Envoie la commande sur-mesure pour validation admin ──────────
+void _submitForValidation() {
+  Get.toNamed('/checkout', arguments: {'skipPayment': true});
+}
 
   Widget _buildClearButton() {
     return SizedBox(

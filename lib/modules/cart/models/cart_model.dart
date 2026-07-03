@@ -1,25 +1,11 @@
-class CartVariant {
-  final String id;
-  final String size;
-  final int stock;
-
-  CartVariant({required this.id, required this.size, required this.stock});
-
-  factory CartVariant.fromJson(Map<String, dynamic> json) => CartVariant(
-        id:    json['id'],
-        size:  json['size'],
-        stock: json['stock'] ?? 0,
-      );
-}
-
-class CartProduct {
+class ProductInCart {
   final String id;
   final String name;
   final double price;
   final String? imageUrl;
   final int stock;
 
-  CartProduct({
+  ProductInCart({
     required this.id,
     required this.name,
     required this.price,
@@ -27,21 +13,49 @@ class CartProduct {
     required this.stock,
   });
 
-  factory CartProduct.fromJson(Map<String, dynamic> json) => CartProduct(
-        id:       json['id'],
-        name:     json['name'],
-        price:    double.parse(json['price'].toString()),
-        imageUrl: json['imageUrl'],
-        stock:    json['stock'] ?? 0,
-      );
+  factory ProductInCart.fromJson(Map<String, dynamic> json) {
+    return ProductInCart(
+      id:       json['id'] as String,
+      name:     json['name'] as String,
+      price:    (json['price'] as num).toDouble(),
+      imageUrl: json['imageUrl'] as String?,
+      stock:    json['stock'] as int? ?? 0,
+    );
+  }
+}
+
+class VariantInCart {
+  final String id;
+  final String size;
+  final int stock;
+
+  VariantInCart({
+    required this.id,
+    required this.size,
+    required this.stock,
+  });
+
+  factory VariantInCart.fromJson(Map<String, dynamic> json) {
+    return VariantInCart(
+      id:    json['id'] as String,
+      size:  json['size'] as String,
+      stock: json['stock'] as int? ?? 0,
+    );
+  }
 }
 
 class CartItemModel {
   final String id;
   final int quantity;
-  final CartProduct product;
-  final CartVariant? variant;
+  final ProductInCart product;
+  final VariantInCart? variant;
   final double subtotal;
+
+  // ── US338 : dimensions tapis sur-mesure ─────────────────────────
+  final double? longueur;
+  final double? largeur;
+  final double? epaisseur;
+  final String? planFileUrl;
 
   CartItemModel({
     required this.id,
@@ -49,17 +63,27 @@ class CartItemModel {
     required this.product,
     this.variant,
     required this.subtotal,
+    this.longueur,
+    this.largeur,
+    this.epaisseur,
+    this.planFileUrl,
   });
 
-  factory CartItemModel.fromJson(Map<String, dynamic> json) => CartItemModel(
-        id:       json['id'],
-        quantity: json['quantity'],
-        product:  CartProduct.fromJson(json['product']),
-        variant:  json['variant'] != null
-            ? CartVariant.fromJson(json['variant'])
-            : null,
-        subtotal: double.parse(json['subtotal'].toString()),
-      );
+  factory CartItemModel.fromJson(Map<String, dynamic> json) {
+    return CartItemModel(
+      id:       json['id'] as String,
+      quantity: json['quantity'] as int,
+      product:  ProductInCart.fromJson(json['product']),
+      variant:  json['variant'] != null
+          ? VariantInCart.fromJson(json['variant'])
+          : null,
+      subtotal: (json['subtotal'] as num).toDouble(),
+      longueur:    (json['longueur']  as num?)?.toDouble(),
+      largeur:     (json['largeur']   as num?)?.toDouble(),
+      epaisseur:   (json['epaisseur'] as num?)?.toDouble(),
+      planFileUrl: json['planFileUrl'] as String?,
+    );
+  }
 }
 
 class CartModel {
@@ -79,14 +103,16 @@ class CartModel {
     required this.totalWithShipping,
   });
 
-  factory CartModel.fromJson(Map<String, dynamic> json) => CartModel(
-        id:                json['id'],
-        itemCount:         json['itemCount'] ?? 0,
-        items:             (json['items'] as List<dynamic>? ?? [])
-            .map((i) => CartItemModel.fromJson(i))
-            .toList(),
-        total:             double.parse(json['total'].toString()),
-        shippingCost:      double.parse(json['shippingCost'].toString()),
-        totalWithShipping: double.parse(json['totalWithShipping'].toString()),
-      );
+  factory CartModel.fromJson(Map<String, dynamic> json) {
+    return CartModel(
+      id:        json['id'] as String,
+      itemCount: json['itemCount'] as int? ?? 0,
+      items: (json['items'] as List<dynamic>? ?? [])
+          .map((i) => CartItemModel.fromJson(i as Map<String, dynamic>))
+          .toList(),
+      total:             (json['total'] as num).toDouble(),
+      shippingCost:      (json['shippingCost'] as num).toDouble(),
+      totalWithShipping: (json['totalWithShipping'] as num).toDouble(),
+    );
+  }
 }

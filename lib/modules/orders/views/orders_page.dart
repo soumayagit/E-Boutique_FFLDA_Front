@@ -207,8 +207,7 @@ String formatDate(DateTime date) =>
 // ── Page liste commandes ──────────────────────────────────────────────────────
 
 class OrdersPage extends StatefulWidget {
-  final bool isAdmin;
-  const OrdersPage({super.key, this.isAdmin = false});
+  const OrdersPage({super.key});
 
   @override
   State<OrdersPage> createState() => _OrdersPageState();
@@ -219,20 +218,33 @@ class _OrdersPageState extends State<OrdersPage> {
   static const Color primaryRed  = Color(0xFFE30613);
 
   late final OrdersController controller;
+  late final bool isAdmin;
 
   @override
   void initState() {
     super.initState();
+
+    // ── Calcul du rôle réel depuis l'utilisateur connecté ────────────
+    // Jamais depuis un argument de route (Get.arguments), qui peut être
+    // manipulé en tapant directement une URL ou en passant par un lien
+    // sans argument. Le rôle vient du profil chargé côté backend via le
+    // token JWT.
+  final userCtrl = Get.isRegistered<UserController>()
+    ? Get.find<UserController>()
+    : Get.put(UserController(), permanent: true);
+final role = userCtrl.user.value?.role ?? '';
+isAdmin = role == 'ADMIN' || role == 'SUPER_ADMIN' || role == 'MANAGER';
+
     controller = Get.isRegistered<OrdersController>()
         ? Get.find<OrdersController>()
         : Get.put(OrdersController());
-    controller.loadOrders(isAdmin: widget.isAdmin);
+    controller.loadOrders(isAdmin: isAdmin);
   }
 
   @override
   Widget build(BuildContext context) {
     return MainLayout(
-      title: widget.isAdmin ? 'Toutes les commandes' : 'Mes commandes',
+      title: isAdmin ? 'Toutes les commandes' : 'Mes commandes',
       child: Obx(() {
         if (controller.isLoading.value) {
           return const Center(
@@ -251,7 +263,7 @@ class _OrdersPageState extends State<OrdersPage> {
                 const SizedBox(height: 12),
                 ElevatedButton(
                   onPressed: () =>
-                      controller.loadOrders(isAdmin: widget.isAdmin),
+                      controller.loadOrders(isAdmin: isAdmin),
                   style: ElevatedButton.styleFrom(
                       backgroundColor: primaryDark),
                   child: const Text('Réessayer',
@@ -264,7 +276,7 @@ class _OrdersPageState extends State<OrdersPage> {
         if (controller.orders.isEmpty) return _buildEmpty();
         return RefreshIndicator(
           onRefresh: () =>
-              controller.loadOrders(isAdmin: widget.isAdmin),
+              controller.loadOrders(isAdmin: isAdmin),
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
@@ -381,9 +393,9 @@ class _OrdersPageState extends State<OrdersPage> {
         MaterialPageRoute(
           builder: (_) => OrderDetailPage(
             order:   order,
-            isAdmin: widget.isAdmin,
+            isAdmin: isAdmin,
             onStatusChanged: () =>
-                controller.loadOrders(isAdmin: widget.isAdmin),
+                controller.loadOrders(isAdmin: isAdmin),
           ),
         ),
       ),
@@ -464,7 +476,7 @@ class _OrdersPageState extends State<OrdersPage> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    widget.isAdmin && order.customerName != null
+                    isAdmin && order.customerName != null
                         ? '${order.customerName} · $count article${count > 1 ? 's' : ''} · ${formatDate(order.createdAt)}'
                         : '$count article${count > 1 ? 's' : ''} · ${formatDate(order.createdAt)}',
                     style: const TextStyle(

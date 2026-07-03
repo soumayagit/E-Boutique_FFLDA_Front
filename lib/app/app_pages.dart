@@ -30,6 +30,8 @@ import '../modules/payment/views/payment_cancel_view.dart';
 import '../modules/wishlist/views/wishlist_page.dart';
 import '../modules/promo/views/promo_page.dart';
 import '../modules/promo/bindings/promo_binding.dart';
+import '../modules/catalog/views/manage_products_page.dart';
+
 abstract class AppPages {
   static const initial = '/login';
 
@@ -94,11 +96,9 @@ abstract class AppPages {
       binding: CheckoutBinding(),
     ),
     GetPage(
-      name: '/orders',
-      page: () => OrdersPage(
-        isAdmin: Get.arguments?['isAdmin'] ?? true,
-      ),
-    ),
+  name: '/orders',
+  page: () => const OrdersPage(),
+),
     GetPage(                                   // ← ajout
       name: '/payment',
       page: () => const PaymentView(),
@@ -130,6 +130,10 @@ GetPage(
   name:    '/admin/promo',
   page:    () => PromoPage(),
   binding: PromoBinding(),
+),
+GetPage(
+  name: '/admin/products',
+  page: () => const ManageProductsPage(),
 ),
   ];
 }

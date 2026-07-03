@@ -658,7 +658,10 @@ class _HomeViewState extends State<HomeView> {
 
   Widget _buildProductCard(ProductModel product, int index) {
     return GestureDetector(
-      onTap: () => Get.toNamed('/products', arguments: product),
+      onTap: () => Get.toNamed('/products', arguments: {
+      'categoryId': product.categoryId,
+      'categoryName': product.categoryName,
+    }),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,

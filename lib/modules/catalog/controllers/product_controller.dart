@@ -15,17 +15,37 @@ class ProductController extends GetxController {
 
   static const String baseUrl = 'http://localhost:3000/api/v1';
 
-  @override
-  void onInit() {
-    super.onInit();
-    final args = Get.arguments;
-    if (args is CategoryModel) {
-      category.value = args;
-      fetchProducts(categoryId: args.id);
+@override
+void onInit() {
+  super.onInit();
+  
+  // ← SUPPRIME cette ligne qui cause la boucle :
+  // ever(Get.find<ProductController>().category, (_) {});
+  
+  final args = Get.arguments;
+  print('🔍 Arguments reçus: $args');
+  
+  if (args is CategoryModel) {
+    category.value = args;
+    fetchProducts(categoryId: args.id);
+  } else if (args is Map) {
+    final catId   = args['categoryId'] as String?;
+    final catName = args['categoryName'] as String?;
+    if (catId != null) {
+      category.value = CategoryModel(
+        id:        catId,
+        name:      catName ?? 'Produits',
+        isActive:  true,
+        createdAt: DateTime.now(),
+      );
+      fetchProducts(categoryId: catId);
     } else {
       fetchProducts();
     }
+  } else {
+    fetchProducts();
   }
+}
 
   Future<void> fetchProducts({String? categoryId, String? search}) async {
     isLoading.value = true;

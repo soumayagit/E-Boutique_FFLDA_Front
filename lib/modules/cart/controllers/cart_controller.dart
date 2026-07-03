@@ -156,4 +156,17 @@ class CartController extends GetxController {
   }
 
   int get itemCount => cart.value?.itemCount ?? 0;
+
+  // ── Détection commande sur-mesure (tapis) ──────────────────────
+  // Vrai si au moins un article du panier a des dimensions ou un plan
+  // uploadé : ces commandes doivent être validées/chiffrées par un admin
+  // avant que le client puisse accéder au paiement.
+  bool get requiresValidation {
+    final items = cart.value?.items ?? [];
+    return items.any((item) =>
+        item.longueur != null ||
+        item.largeur != null ||
+        item.epaisseur != null ||
+        item.planFileUrl != null);
+  }
 }

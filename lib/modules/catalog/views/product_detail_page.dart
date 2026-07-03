@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:html' as html;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
@@ -7,8 +9,7 @@ import '../models/review_model.dart';
 import '../models/product_model.dart';
 import 'zoomable_image.dart';
 import '../../cart/controllers/cart_controller.dart';
-import '../models/product_model.dart'; 
-import 'package:e_boutique_front/core/widgets/main_layout.dart'; 
+import 'package:e_boutique_front/core/widgets/main_layout.dart';
 
 const String kApiBaseUrl = 'http://localhost:3000/api/v1';
 
@@ -21,9 +22,10 @@ class ProductDetailPage extends StatefulWidget {
 }
 
 class _ProductDetailPageState extends State<ProductDetailPage> {
-  static const Color primaryDark = Color(0xFF0D1B3E);
-  static const Color primaryRed  = Color(0xFFE30613);
-  static const Color amber       = Color(0xFFBA7517);
+  static const Color primaryDark  = Color(0xFF0D1B3E);
+  static const Color primaryRed   = Color(0xFFE30613);
+  static const Color primaryGreen = Color(0xFF1D9E75);
+  static const Color amber        = Color(0xFFBA7517);
 
   List<ReviewModel> _reviews       = [];
   double            _averageRating = 0;
@@ -34,6 +36,24 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   String? _selectedSize;
   int     _quantity = 1;
 
+  // ── US338 Tapis de lutte ──────────────────────────────────────────────────
+  bool   _tapisMode         = true; // true = simple, false = complexe
+  final  _longueurCtrl      = TextEditingController();
+  final  _largeurCtrl       = TextEditingController();
+  final  _epaisseurCtrl     = TextEditingController();
+  String? _planFileName;
+  Uint8List? _planFileBytes;
+  String? _tapisError;
+  bool   _isAddingToCart    = false;
+
+Map<int, int> get _ratingDistribution {
+  final dist = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
+  for (final review in _reviews) {
+    final r = review.rating.round().clamp(1, 5);
+    dist[r] = (dist[r] ?? 0) + 1;
+  }
+  return dist;
+}
   @override
   void initState() {
     super.initState();
@@ -41,6 +61,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       Get.put(CartController());
     }
     _loadReviews();
+  }
+
+  @override
+  void dispose() {
+    _longueurCtrl.dispose();
+    _largeurCtrl.dispose();
+    _epaisseurCtrl.dispose();
+    super.dispose();
   }
 
   Future<String?> _getToken() async {
@@ -85,7 +113,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final token = await _getToken();
     if (token == null) {
       Get.snackbar('Connexion requise',
-          'Vous devez être connecté pour laisser un avis.');
+          'Vous devez être connecté pour laisser un avis.',
+          snackPosition: SnackPosition.TOP);
       return;
     }
     try {
@@ -100,155 +129,520 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       if (response.statusCode == 200 || response.statusCode == 201) {
         await _loadReviews();
       } else {
-        Get.snackbar('Erreur', 'Impossible de publier l\'avis.');
+        Get.snackbar('Erreur', 'Impossible de publier l\'avis.',
+            snackPosition: SnackPosition.TOP);
       }
     } catch (e) {
-      Get.snackbar('Erreur', 'Erreur de connexion au serveur.');
+      Get.snackbar('Erreur', 'Erreur de connexion au serveur.',
+          snackPosition: SnackPosition.TOP);
     }
   }
 
-  Map<int, int> get _ratingDistribution {
-    final dist = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0};
-    for (final review in _reviews) {
-      final r = review.rating.round().clamp(1, 5);
-      dist[r] = (dist[r] ?? 0) + 1;
+  // ── US338 : validation formulaire tapis ───────────────────────────────────
+
+  bool _validateTapisForm() {
+    if (_tapisMode) {
+      // Surface simple
+      if (_longueurCtrl.text.trim().isEmpty ||
+          double.tryParse(_longueurCtrl.text) == null ||
+          double.parse(_longueurCtrl.text) <= 0) {
+        setState(() => _tapisError = 'La longueur est obligatoire et doit être positive');
+        return false;
+      }
+      if (_largeurCtrl.text.trim().isEmpty ||
+          double.tryParse(_largeurCtrl.text) == null ||
+          double.parse(_largeurCtrl.text) <= 0) {
+        setState(() => _tapisError = 'La largeur est obligatoire et doit être positive');
+        return false;
+      }
+    } else {
+      // Surface complexe
+      if (_planFileBytes == null) {
+        setState(() => _tapisError = 'Veuillez uploader le plan de votre surface');
+        return false;
+      }
     }
-    return dist;
+    // Épaisseur toujours obligatoire
+    if (_epaisseurCtrl.text.trim().isEmpty ||
+        double.tryParse(_epaisseurCtrl.text) == null ||
+        double.parse(_epaisseurCtrl.text) <= 0) {
+      setState(() => _tapisError = 'L\'épaisseur est obligatoire et doit être positive');
+      return false;
+    }
+    setState(() => _tapisError = null);
+    return true;
   }
 
-  void _showAddReviewSheet() {
-    double selectedRating    = 0;
-    final  commentController = TextEditingController();
-    showModalBottomSheet(
-      context:            context,
-      isScrollControlled: true,
-      backgroundColor:    Colors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-              20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
-          child: Column(
-            mainAxisSize:      MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+  // ── US338 : upload fichier plan ───────────────────────────────────────────
+
+void _pickPlanFile() {
+  final input = html.FileUploadInputElement();
+  input.accept = '.pdf,.png,.jpg,.jpeg';
+  input.click();
+
+  input.onChange.listen((event) async {
+    final file = input.files?.first;
+    if (file == null) return;
+
+    // Vérifie format
+    final ext = file.name.split('.').last.toLowerCase();
+    if (!['pdf', 'png', 'jpg', 'jpeg'].contains(ext)) {
+      setState(() => _tapisError =
+          'Format non autorisé. Utilisez PDF, PNG, JPEG ou JPG.');
+      return;
+    }
+
+    // Vérifie taille (max 10 Mo)
+    if (file.size == 0) {
+      setState(() => _tapisError = 'Le fichier est vide.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setState(() => _tapisError = 'Fichier trop volumineux (max 10 Mo).');
+      return;
+    }
+
+    final reader = html.FileReader();
+    reader.readAsArrayBuffer(file);
+
+    try {
+      await reader.onLoad.first.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw Exception('timeout'),
+      );
+
+      if (reader.result == null) {
+        throw Exception('Résultat de lecture vide');
+      }
+
+      setState(() {
+        _planFileBytes = Uint8List.fromList(
+            (reader.result as List).cast<int>());
+        _planFileName  = file.name;
+        _tapisError    = null;
+      });
+    } catch (e) {
+      setState(() {
+        _tapisError = 'Échec de l\'envoi du fichier. Réessayez.';
+        _planFileBytes = null;
+        _planFileName  = null;
+      });
+    }
+  });
+
+  // Écoute explicitement les erreurs de lecture du navigateur
+  input.onError.listen((event) {
+    setState(() {
+      _tapisError = 'Échec de l\'envoi du fichier. Réessayez.';
+      _planFileBytes = null;
+      _planFileName  = null;
+    });
+  });
+}
+
+  // ── US338 : ajout au panier tapis ─────────────────────────────────────────
+
+  Future<void> _addTapisToCart() async {
+    if (!_validateTapisForm()) return;
+    if (_isAddingToCart) return;
+
+    setState(() => _isAddingToCart = true);
+
+    try {
+      final token = await _getToken();
+      if (token == null) {
+        Get.snackbar('Connexion requise',
+            'Connectez-vous pour ajouter au panier',
+            snackPosition: SnackPosition.TOP);
+        return;
+      }
+
+      http.Response response;
+
+      if (_tapisMode) {
+        // Surface simple → JSON
+        response = await http.post(
+          Uri.parse('$kApiBaseUrl/cart/items'),
+          headers: {
+            'Content-Type':  'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            'productId': widget.product.id,
+            'quantity':  _quantity,
+            'longueur':  double.parse(_longueurCtrl.text),
+            'largeur':   double.parse(_largeurCtrl.text),
+            'epaisseur': double.parse(_epaisseurCtrl.text),
+          }),
+        );
+      } else {
+        // Surface complexe → multipart
+        final request = http.MultipartRequest(
+          'POST',
+          Uri.parse('$kApiBaseUrl/cart/items/upload-plan'),
+        );
+        request.headers['Authorization'] = 'Bearer $token';
+        request.fields['productId'] = widget.product.id;
+        request.fields['quantity']  = '$_quantity';
+        request.fields['epaisseur'] = _epaisseurCtrl.text;
+        request.files.add(http.MultipartFile.fromBytes(
+          'file',
+          _planFileBytes!,
+          filename: _planFileName!,
+        ));
+        final streamed = await request.send();
+        response = await http.Response.fromStream(streamed);
+      }
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        // Rafraîchit le badge panier
+        if (Get.isRegistered<CartController>()) {
+          await Get.find<CartController>().loadCart();
+        }
+        Get.snackbar(
+          'Panier', 'Tapis ajouté au panier ✅',
+          backgroundColor: primaryGreen,
+          colorText:       Colors.white,
+          snackPosition:   SnackPosition.TOP,
+          margin:          const EdgeInsets.all(16),
+          duration:        const Duration(seconds: 2),
+        );
+      } else {
+        final data = jsonDecode(response.body);
+        setState(() => _tapisError = data['message'] ?? 'Erreur lors de l\'ajout');
+      }
+    } catch (e) {
+      setState(() => _tapisError = 'Erreur de connexion : $e');
+    } finally {
+      setState(() => _isAddingToCart = false);
+    }
+  }
+
+  // ── US338 : section tapis de lutte ────────────────────────────────────────
+
+  Widget _buildTapisSection() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color:        Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border:       Border.all(color: const Color(0xFFE0E0E0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Titre ────────────────────────────────────────────────────────
+          const Row(
             children: [
-              const Text('Laisser un avis',
+              Icon(Icons.straighten_outlined,
+                  color: primaryDark, size: 18),
+              SizedBox(width: 8),
+              Text('Configuration du tapis',
                   style: TextStyle(
-                      fontSize:   16,
+                      fontSize:   14,
                       fontWeight: FontWeight.w700,
                       color:      primaryDark)),
-              const SizedBox(height: 12),
-              Row(
-                children: List.generate(
-                  5,
-                  (i) => GestureDetector(
-                    onTap: () => setSheetState(
-                        () => selectedRating = (i + 1).toDouble()),
-                    child: Icon(
-                      i < selectedRating ? Icons.star : Icons.star_border,
-                      color: Colors.amber,
-                      size:  32,
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // ── Toggle Simple / Complexe ──────────────────────────────────
+          Container(
+            decoration: BoxDecoration(
+              color:        const Color(0xFFF0F2F5),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            padding: const EdgeInsets.all(4),
+            child: Row(
+              children: [
+                Expanded(child: _buildModeBtn(
+                    'Surface simple', Icons.crop_square_outlined, true)),
+                Expanded(child: _buildModeBtn(
+                    'Plan complexe', Icons.upload_file_outlined, false)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // ── Épaisseur (toujours visible) ──────────────────────────────
+          Container(
+            padding: const EdgeInsets.all(10),
+            margin:  const EdgeInsets.only(bottom: 14),
+            decoration: BoxDecoration(
+              color:        const Color(0xFFE6F1FB),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: const [
+                Icon(Icons.info_outline,
+                    color: Color(0xFF185FA5), size: 16),
+                SizedBox(width: 8),
+                Text('L\'épaisseur est toujours obligatoire',
+                    style: TextStyle(
+                        fontSize: 12, color: Color(0xFF185FA5))),
+              ],
+            ),
+          ),
+          _buildTapisField(
+              'Épaisseur (cm) *', _epaisseurCtrl, 'ex: 4'),
+          const SizedBox(height: 14),
+
+          // ── Surface simple ────────────────────────────────────────────
+          if (_tapisMode) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: _buildTapisField(
+                      'Longueur (cm) *', _longueurCtrl, 'ex: 1200'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildTapisField(
+                      'Largeur (cm) *', _largeurCtrl, 'ex: 800'),
+                ),
+              ],
+            ),
+            // Aperçu en mètres
+            if (_longueurCtrl.text.isNotEmpty &&
+                _largeurCtrl.text.isNotEmpty &&
+                _epaisseurCtrl.text.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color:        const Color(0xFFE1F5EE),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.visibility_outlined,
+                        color: Color(0xFF085041), size: 16),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Aperçu : '
+                      '${_formatMeter(_longueurCtrl.text)} × '
+                      '${_formatMeter(_largeurCtrl.text)} × '
+                      '${_epaisseurCtrl.text} cm',
+                      style: const TextStyle(
+                          fontSize:   12,
+                          color:      Color(0xFF085041),
+                          fontWeight: FontWeight.w500),
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: commentController,
-                maxLines:   3,
-                decoration: InputDecoration(
-                  hintText: 'Votre commentaire...',
-                  border:   OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryRed,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onPressed: selectedRating == 0
-                      ? null
-                      : () {
-                          Navigator.pop(context);
-                          _submitReview(
-                              selectedRating, commentController.text.trim());
-                        },
-                  child: const Text('Publier',
-                      style: TextStyle(
-                          color:      Colors.white,
-                          fontWeight: FontWeight.w600)),
+                  ],
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
+          ],
 
-  // ── AppBar ────────────────────────────────────────────────────────────────
-
-  Widget _buildAppBar() {
-    return Container(
-      color:   primaryDark,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Get.back(),
-            child: const Icon(Icons.arrow_back,
-                color: Colors.white, size: 22),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Text('Détail produit',
-                style: TextStyle(
-                    color:      Colors.white,
-                    fontSize:   17,
-                    fontWeight: FontWeight.w700)),
-          ),
-          GestureDetector(
-            onTap: () => Get.toNamed('/cart'),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.shopping_cart_outlined,
-                    color: Colors.white, size: 26),
-                Obx(() {
-                  try {
-                    final count = Get.find<CartController>().itemCount;
-                    if (count == 0) return const SizedBox();
-                    return Positioned(
-                      right: -6, top: -6,
-                      child: Container(
-                        width: 16, height: 16,
-                        decoration: const BoxDecoration(
-                            color: primaryRed, shape: BoxShape.circle),
-                        child: Text('$count',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                                color:      Colors.white,
-                                fontSize:   10,
-                                fontWeight: FontWeight.w700)),
+          // ── Surface complexe ──────────────────────────────────────────
+          if (!_tapisMode) ...[
+            GestureDetector(
+              onTap: _pickPlanFile,
+              child: Container(
+                width:   double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color:        _planFileBytes != null
+                      ? const Color(0xFFE1F5EE)
+                      : const Color(0xFFF8F9FA),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: _planFileBytes != null
+                        ? const Color(0xFF1D9E75)
+                        : const Color(0xFFE0E0E0),
+                    style: BorderStyle.solid,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      _planFileBytes != null
+                          ? Icons.check_circle_outline
+                          : Icons.cloud_upload_outlined,
+                      color: _planFileBytes != null
+                          ? const Color(0xFF1D9E75)
+                          : Colors.grey,
+                      size: 36,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _planFileBytes != null
+                          ? _planFileName!
+                          : 'Déposez votre plan ici',
+                      style: TextStyle(
+                          fontSize:   13,
+                          fontWeight: FontWeight.w600,
+                          color:      _planFileBytes != null
+                              ? const Color(0xFF085041)
+                              : primaryDark),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _planFileBytes != null
+                          ? 'Fichier prêt à être envoyé'
+                          : 'PDF, PNG, JPEG ou JPG · max 10 Mo',
+                      style: TextStyle(
+                          fontSize: 11,
+                          color:    _planFileBytes != null
+                              ? const Color(0xFF1D9E75)
+                              : Colors.grey),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color:        primaryDark,
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    );
-                  } catch (_) {
-                    return const SizedBox();
-                  }
-                }),
+                      child: Text(
+                        _planFileBytes != null
+                            ? 'Changer le fichier'
+                            : 'Choisir un fichier',
+                        style: const TextStyle(
+                            color:    Colors.white,
+                            fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+
+          // ── Erreur ────────────────────────────────────────────────────
+          if (_tapisError != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.error_outline,
+                    color: primaryRed, size: 14),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(_tapisError!,
+                      style: const TextStyle(
+                          color: primaryRed, fontSize: 12)),
+                ),
               ],
+            ),
+          ],
+
+          const SizedBox(height: 16),
+
+          // ── Bouton ajouter au panier ──────────────────────────────────
+          SizedBox(
+            width:  double.infinity,
+            height: 48,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _isAddingToCart
+                    ? Colors.grey
+                    : primaryGreen,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: _isAddingToCart ? null : _addTapisToCart,
+              icon: _isAddingToCart
+                  ? const SizedBox(
+                      width: 18, height: 18,
+                      child: CircularProgressIndicator(
+                          color: Colors.white, strokeWidth: 2))
+                  : const Icon(Icons.add_shopping_cart,
+                      color: Colors.white, size: 18),
+              label: Text(
+                _isAddingToCart ? 'Ajout en cours...' : 'Ajouter au panier',
+                style: const TextStyle(
+                    color:      Colors.white,
+                    fontWeight: FontWeight.w600),
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildModeBtn(String label, IconData icon, bool isSimple) {
+    final isActive = _tapisMode == isSimple;
+    return GestureDetector(
+      onTap: () => setState(() {
+        _tapisMode   = isSimple;
+        _tapisError  = null;
+        _planFileBytes = null;
+        _planFileName  = null;
+      }),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color:        isActive ? primaryDark : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon,
+                color: isActive ? Colors.white : Colors.grey,
+                size:  16),
+            const SizedBox(width: 6),
+            Text(label,
+                style: TextStyle(
+                    fontSize:   12,
+                    fontWeight: FontWeight.w600,
+                    color:      isActive ? Colors.white : Colors.grey)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTapisField(
+    String label,
+    TextEditingController ctrl,
+    String hint,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 12, color: Colors.grey)),
+        const SizedBox(height: 5),
+        TextField(
+          controller:   ctrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged:    (_) => setState(() => _tapisError = null),
+          style: const TextStyle(fontSize: 13, color: primaryDark),
+          decoration: InputDecoration(
+            hintText:  hint,
+            hintStyle: const TextStyle(color: Colors.grey, fontSize: 13),
+            filled:         true,
+            fillColor:      const Color(0xFFF8F9FA),
+            contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12, vertical: 10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide:   const BorderSide(color: Color(0xFFE0E0E0)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide:   const BorderSide(color: Color(0xFFE0E0E0)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide:   const BorderSide(color: primaryDark),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _formatMeter(String cm) {
+    final v = double.tryParse(cm);
+    if (v == null) return '—';
+    return '${(v / 100).toStringAsFixed(2)} m';
   }
 
   // ── Étoiles ───────────────────────────────────────────────────────────────
@@ -318,74 +712,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           )),
         ),
       ],
-    );
-  }
-
-  // ── Dimensions tapis ──────────────────────────────────────────────────────
-
-  Widget _buildDimensionsDisplay(ProductModel product) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('Dimensions',
-            style: TextStyle(
-                fontSize:   14,
-                fontWeight: FontWeight.w700,
-                color:      primaryDark)),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _buildDimCard(
-                Icons.swap_horiz,
-                'Largeur',
-                product.largeurDisplay,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _buildDimCard(
-                Icons.swap_vert,
-                'Longueur',
-                product.longueurDisplay,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _buildDimCard(
-                Icons.layers_outlined,
-                'Épaisseur',
-                product.epaisseurDisplay,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-      ],
-    );
-  }
-
-  Widget _buildDimCard(IconData icon, String label, String value) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color:        const Color(0xFFEEF1F8),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: primaryDark, size: 18),
-          const SizedBox(height: 4),
-          Text(value,
-              style: const TextStyle(
-                  fontSize:   13,
-                  fontWeight: FontWeight.w700,
-                  color:      primaryDark)),
-          Text(label,
-              style: const TextStyle(
-                  fontSize: 10, color: Colors.grey)),
-        ],
-      ),
     );
   }
 
@@ -558,16 +884,17 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final categoryName = (product is ProductModel)
         ? (product.categoryName ?? '').toLowerCase()
         : '';
+
     final isDocument = categoryName.contains('licence') ||
         categoryName.contains('document')  ||
         categoryName.contains('inscription') ||
         categoryName.contains('frais');
 
-    // ← Détecte si c'est un tapis avec dimensions
-    final isTapis = (product is ProductModel) && product.hasDimensions;
-
+    // ← Détecte si c'est un tapis de lutte (US338)
+final isTapisLutte = categoryName.contains('tapis') || 
+                     ((product is ProductModel) && product.hasDimensions);
     final canAddToCart = product.stock > 0 &&
-        (!hasVariants || _selectedSize != null || isTapis);
+        (!hasVariants || _selectedSize != null);
 
     int maxStock = product.stock as int;
     if (hasVariants && _selectedSize != null) {
@@ -591,9 +918,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             _buildStars(_averageRating, size: 17),
             const SizedBox(width: 8),
             Text(_averageRating.toStringAsFixed(1),
-                style: const TextStyle(fontSize: 14, color: Colors.grey)),
+                style: const TextStyle(
+                    fontSize: 14, color: Colors.grey)),
             const SizedBox(width: 6),
-            const Text('·', style: TextStyle(color: Colors.grey)),
+            const Text('·',
+                style: TextStyle(color: Colors.grey)),
             const SizedBox(width: 6),
             Text('$_reviewCount avis',
                 style: const TextStyle(
@@ -616,90 +945,98 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             (product.description as String).isNotEmpty) ...[
           Text(product.description,
               style: const TextStyle(
-                  fontSize: 14, color: Colors.black87, height: 1.6)),
+                  fontSize: 14,
+                  color:    Colors.black87,
+                  height:   1.6)),
           const SizedBox(height: 24),
         ],
 
-        // ← Affiche dimensions si tapis, sinon sélecteur de taille
-        if (!isDocument) ...[
-          if (isTapis)
-            _buildDimensionsDisplay(product as ProductModel)
-          else
-            _buildSizeSelector(variants),
-        ],
-
-        if (!isDocument) ...[
-          _buildQuantitySelectorWithMax(maxStock),
+        // ── US338 : section tapis de lutte ────────────────────────────
+        if (isTapisLutte && !isDocument) ...[
+          _buildTapisSection(),
           const SizedBox(height: 16),
         ],
 
-        // ── Boutons Panier + Favoris ──────────────────────────────────────
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isDocument
-                      ? const Color(0xFF185FA5)
-                      : canAddToCart
-                          ? primaryDark
-                          : Colors.grey[400],
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-                onPressed: isDocument
-                    ? () {
-                        Get.snackbar(
-                          'Information',
-                          'Pour vous inscrire, contactez la FFLDA directement.',
-                          backgroundColor: const Color(0xFF185FA5),
-                          colorText:       Colors.white,
-                          snackPosition:   SnackPosition.BOTTOM,
-                          margin:          const EdgeInsets.all(16),
-                          duration:        const Duration(seconds: 4),
-                        );
-                      }
-                    : canAddToCart
-                        ? () async {
-                            final cartCtrl = Get.put(CartController());
-                            String? variantId;
-                            if (_selectedSize != null) {
-                              final v = variants.firstWhere(
-                                  (v) => v.size == _selectedSize);
-                              variantId = v.id;
-                            }
-                            await cartCtrl.addItem(
-                              product.id,
-                              _quantity,
-                              variantId: variantId,
-                            );
+        // ── Produit normal ────────────────────────────────────────────
+        if (!isTapisLutte && !isDocument) ...[
+          _buildSizeSelector(variants),
+          _buildQuantitySelectorWithMax(maxStock),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: canAddToCart
+                        ? primaryDark
+                        : Colors.grey[400],
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: canAddToCart
+                      ? () async {
+                          final cartCtrl = Get.put(CartController());
+                          String? variantId;
+                          if (_selectedSize != null) {
+                            final v = variants.firstWhere(
+                                (v) => v.size == _selectedSize);
+                            variantId = v.id;
                           }
-                        : null,
-                icon: Icon(
-                  isDocument
-                      ? Icons.info_outline
-                      : Icons.add_shopping_cart,
-                  color: Colors.white, size: 18,
-                ),
-                label: Text(
-                  isDocument
-                      ? 'S\'inscrire / Contacter la FFLDA'
-                      : product.stock <= 0
-                          ? 'Indisponible'
-                          : !isTapis && hasVariants && _selectedSize == null
-                              ? 'Choisir une taille'
-                              : 'Ajouter au panier',
-                  style: const TextStyle(
-                      color:      Colors.white,
-                      fontWeight: FontWeight.w600),
+                          await cartCtrl.addItem(
+                            product.id,
+                            _quantity,
+                            variantId: variantId,
+                          );
+                        }
+                      : null,
+                  icon: const Icon(Icons.add_shopping_cart,
+                      color: Colors.white, size: 18),
+                  label: Text(
+                    product.stock <= 0
+                        ? 'Indisponible'
+                        : hasVariants && _selectedSize == null
+                            ? 'Choisir une taille'
+                            : 'Ajouter au panier',
+                    style: const TextStyle(
+                        color:      Colors.white,
+                        fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
+              const SizedBox(width: 10),
+              _WishlistButton(productId: widget.product.id),
+            ],
+          ),
+        ],
+
+        // ── Document ──────────────────────────────────────────────────
+        if (isDocument) ...[
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF185FA5),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
-            const SizedBox(width: 10),
-            _WishlistButton(productId: widget.product.id),
-          ],
-        ),
+            onPressed: () => Get.snackbar(
+              'Information',
+              'Pour vous inscrire, contactez la FFLDA directement.',
+              backgroundColor: const Color(0xFF185FA5),
+              colorText:       Colors.white,
+              snackPosition:   SnackPosition.TOP,
+              margin:          const EdgeInsets.all(16),
+              duration:        const Duration(seconds: 4),
+            ),
+            icon: const Icon(Icons.info_outline,
+                color: Colors.white, size: 18),
+            label: const Text('S\'inscrire / Contacter la FFLDA',
+                style: TextStyle(
+                    color:      Colors.white,
+                    fontWeight: FontWeight.w600)),
+          ),
+        ],
+
         const SizedBox(height: 24),
         const Divider(),
         const SizedBox(height: 16),
@@ -756,7 +1093,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     ]);
   }
 
-  // ── Distribution des avis ─────────────────────────────────────────────────
+  // ── Distribution avis ─────────────────────────────────────────────────────
 
   Widget _buildRatingDistribution() {
     final dist  = _ratingDistribution;
@@ -920,11 +1257,85 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     );
   }
 
+  void _showAddReviewSheet() {
+    double selectedRating    = 0;
+    final  commentController = TextEditingController();
+    showModalBottomSheet(
+      context:            context,
+      isScrollControlled: true,
+      backgroundColor:    Colors.white,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 20, 20,
+              MediaQuery.of(context).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize:       MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Laisser un avis',
+                  style: TextStyle(
+                      fontSize:   16,
+                      fontWeight: FontWeight.w700,
+                      color:      primaryDark)),
+              const SizedBox(height: 12),
+              Row(
+                children: List.generate(5, (i) => GestureDetector(
+                  onTap: () => setSheetState(
+                      () => selectedRating = (i + 1).toDouble()),
+                  child: Icon(
+                    i < selectedRating ? Icons.star : Icons.star_border,
+                    color: Colors.amber, size: 32,
+                  ),
+                )),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: commentController,
+                maxLines:   3,
+                decoration: InputDecoration(
+                  hintText: 'Votre commentaire...',
+                  border:   OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primaryRed,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: selectedRating == 0
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          _submitReview(selectedRating,
+                              commentController.text.trim());
+                        },
+                  child: const Text('Publier',
+                      style: TextStyle(
+                          color:      Colors.white,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildReviewsList() {
     if (_isLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 24),
-        child:   Center(
+        child: Center(
             child: CircularProgressIndicator(color: primaryRed)),
       );
     }
@@ -955,69 +1366,69 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 
   // ── Build ─────────────────────────────────────────────────────────────────
 
- @override
-Widget build(BuildContext context) {
-  final width     = MediaQuery.of(context).size.width;
-  final isDesktop = width >= 900;
+  @override
+  Widget build(BuildContext context) {
+    final width     = MediaQuery.of(context).size.width;
+    final isDesktop = width >= 900;
 
-  return MainLayout(
-    title: 'Détail produit',
-    child: SingleChildScrollView(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (isDesktop)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: _buildGallery(380)),
-                      const SizedBox(width: 32),
-                      Expanded(child: _buildProductInfo()),
-                    ],
-                  )
-                else
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildGallery(240),
-                      const SizedBox(height: 20),
-                      _buildProductInfo(),
-                    ],
-                  ),
-                const SizedBox(height: 32),
-                if (isDesktop)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                          width: 280,
-                          child: _buildRatingDistribution()),
-                      const SizedBox(width: 40),
-                      Expanded(child: _buildReviewsList()),
-                    ],
-                  )
-                else
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildRatingDistribution(),
-                      const SizedBox(height: 20),
-                      _buildReviewsList(),
-                    ],
-                  ),
-              ],
+    return MainLayout(
+      title: 'Détail produit',
+      child: SingleChildScrollView(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1100),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isDesktop)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: _buildGallery(380)),
+                        const SizedBox(width: 32),
+                        Expanded(child: _buildProductInfo()),
+                      ],
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildGallery(240),
+                        const SizedBox(height: 20),
+                        _buildProductInfo(),
+                      ],
+                    ),
+                  const SizedBox(height: 32),
+                  if (isDesktop)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                            width: 280,
+                            child: _buildRatingDistribution()),
+                        const SizedBox(width: 40),
+                        Expanded(child: _buildReviewsList()),
+                      ],
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildRatingDistribution(),
+                        const SizedBox(height: 20),
+                        _buildReviewsList(),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 }
 
 // ── Wishlist Button ───────────────────────────────────────────────────────────
@@ -1073,7 +1484,7 @@ class _WishlistButtonState extends State<_WishlistButton> {
       if (token == null) {
         Get.snackbar('Connexion requise',
             'Connectez-vous pour ajouter aux favoris',
-            snackPosition: SnackPosition.BOTTOM,
+            snackPosition: SnackPosition.TOP,
             margin:        const EdgeInsets.all(16));
         return;
       }
@@ -1087,7 +1498,7 @@ class _WishlistButtonState extends State<_WishlistButton> {
         );
         setState(() => _isFav = false);
         Get.snackbar('Favoris', 'Retiré des favoris',
-            snackPosition:   SnackPosition.BOTTOM,
+            snackPosition:   SnackPosition.TOP,
             backgroundColor: const Color(0xFF0D1B3E),
             colorText:       Colors.white,
             margin:          const EdgeInsets.all(16),
@@ -1101,8 +1512,8 @@ class _WishlistButtonState extends State<_WishlistButton> {
           },
         );
         setState(() => _isFav = true);
-        Get.snackbar('Favoris', 'Ajouté aux favoris ❤',
-            snackPosition:   SnackPosition.BOTTOM,
+        Get.snackbar('Favoris', 'Ajouté aux favoris',
+            snackPosition:   SnackPosition.TOP,
             backgroundColor: primaryRed,
             colorText:       Colors.white,
             margin:          const EdgeInsets.all(16),
@@ -1110,7 +1521,7 @@ class _WishlistButtonState extends State<_WishlistButton> {
       }
     } catch (_) {
       Get.snackbar('Erreur', 'Impossible de modifier les favoris',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
     } finally {
       setState(() => _loading = false);
