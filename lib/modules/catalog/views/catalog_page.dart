@@ -285,91 +285,12 @@ class CatalogPage extends StatelessWidget {
 
   Widget _buildCategoryCard(
       CategoryModel category, Color bgColor, Color iconColor) {
-    return GestureDetector(
+    return _CategoryCard(
+      imageUrl: category.imageUrl,
+      name: category.name,
+      bgColor: bgColor,
+      iconColor: iconColor,
       onTap: () => Get.toNamed('/products', arguments: category),
-      child: Container(
-        decoration: BoxDecoration(
-          color:        Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border:       Border.all(color: const Color(0xFFF0F0F0)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 6,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.only(
-                  topLeft:  Radius.circular(16),
-                  topRight: Radius.circular(16),
-                ),
-                child: Container(
-                  width: double.infinity,
-                  color: bgColor,
-                  child: category.imageUrl != null
-                      ? Image.network(
-                          category.imageUrl!,
-                          fit:    BoxFit.cover,
-                          width:  double.infinity,
-                          height: double.infinity,
-                          headers: const {'Cache-Control': 'no-cache'},
-                          errorBuilder: (_, __, ___) => Center(
-                            child: Icon(Icons.category_outlined,
-                                color: iconColor, size: 48),
-                          ),
-                        )
-                      : Center(
-                          child: Icon(Icons.category_outlined,
-                              color: iconColor, size: 48),
-                        ),
-                ),
-              ),
-            ),
-            Expanded(
-              flex: 4,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                child: Column(
-                  crossAxisAlignment:  CrossAxisAlignment.start,
-                  mainAxisAlignment:   MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      category.name,
-                      style: const TextStyle(
-                        fontSize:   13,
-                        fontWeight: FontWeight.w600,
-                        color:      primaryDark,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color:        bgColor,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text('Explorer',
-                              style: TextStyle(
-                                  fontSize:   10,
-                                  color:      iconColor,
-                                  fontWeight: FontWeight.w600)),
-                        ),
-                        const Icon(Icons.chevron_right,
-                            color: primaryRed, size: 18),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -463,6 +384,127 @@ class CatalogPage extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Carte catégorie avec effet de survol ──────────────────────────────────
+
+class _CategoryCard extends StatefulWidget {
+  final String? imageUrl;
+  final String name;
+  final Color bgColor;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  const _CategoryCard({
+    required this.imageUrl,
+    required this.name,
+    required this.bgColor,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  @override
+  State<_CategoryCard> createState() => _CategoryCardState();
+}
+
+class _CategoryCardState extends State<_CategoryCard> {
+  static const Color primaryDark = Color(0xFF0D1B3E);
+  bool _hovering = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          transform: Matrix4.identity()..scale(_hovering ? 1.03 : 1.0),
+          transformAlignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: _hovering
+                  ? primaryDark.withOpacity(0.3)
+                  : const Color(0xFFF0F0F0),
+              width: 0.8,
+            ),
+            boxShadow: _hovering
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.12),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
+                : [],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 6,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(16),
+                    topRight: Radius.circular(16),
+                  ),
+                  child: Container(
+                    width: double.infinity,
+                    color: widget.bgColor,
+                    child: AnimatedScale(
+                      duration: const Duration(milliseconds: 250),
+                      scale: _hovering ? 1.08 : 1.0,
+                      child: widget.imageUrl != null
+                          ? Image.network(
+                              widget.imageUrl!,
+                              fit: BoxFit.cover,
+                              width: double.infinity,
+                              height: double.infinity,
+                              errorBuilder: (_, __, ___) => Center(
+                                child: Icon(Icons.category_outlined,
+                                    color: widget.iconColor, size: 48),
+                              ),
+                            )
+                          : Center(
+                              child: Icon(Icons.category_outlined,
+                                  color: widget.iconColor, size: 48),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 4,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 8),
+                  child: Center(
+                    child: Text(
+                      widget.name.toUpperCase(),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: primaryDark,
+                        letterSpacing: 0.4,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

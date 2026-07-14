@@ -6,11 +6,24 @@ import '../controllers/auth_controller.dart';
 class LoginView extends GetView<AuthController> {
   const LoginView({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kNavyLight,
-      body: Center(
+@override
+Widget build(BuildContext context) {
+  return Scaffold(
+    body: Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF0A1330), // bleu marine profond
+            Color(0xFF1D2E6E), // bleu intermédiaire
+            Color(0xFFB3121F), // rouge sombre
+            Color(0xFFE30613), // rouge FFLDA
+          ],
+          stops: [0.0, 0.4, 0.75, 1.0],
+        ),
+      ),
+      child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
           child: Column(
@@ -23,9 +36,9 @@ class LoginView extends GetView<AuthController> {
           ),
         ),
       ),
-    );
-  }
-
+    ),
+  );
+}
   Widget _buildHeader() {
     return Column(
       children: [
@@ -41,17 +54,18 @@ class LoginView extends GetView<AuthController> {
         const Text(
           'E-Boutique-FFLDA',
           style: TextStyle(
-            color: kNavy,
+          
+             color: Colors.white,
             fontSize: 20,
             fontWeight: FontWeight.w700,
             letterSpacing: 1,
           ),
         ),
         const SizedBox(height: 4),
-        Text(
-          'Connexion à votre espace',
-          style: TextStyle(color: kMuted, fontSize: 13),
-        ),
+      Text(
+  'Connexion à votre espace',
+  style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 13),
+),
       ],
     );
   }

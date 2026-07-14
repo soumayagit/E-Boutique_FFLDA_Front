@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import '../../modules/cart/controllers/cart_controller.dart';
 import '../../modules/users/controllers/user_controller.dart';
 
@@ -32,23 +34,31 @@ class _MainLayoutState extends State<MainLayout> {
     return Scaffold(
       backgroundColor: const Color(0xFFF0F2F5),
       body: SafeArea(
-        child: Row(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              width: _sidebarOpen ? 260 : 0,
-              child: _sidebarOpen ? _buildSidebar() : const SizedBox(),
-            ),
-            Expanded(
-              child: Column(
-                children: [
-                  _buildTopBar(),
-                  Expanded(child: widget.child),
-                ],
+        child: Obx(() {
+          // ── Réévalué automatiquement à chaque changement de session ──
+          final isGuest = Get.isRegistered<UserController>()
+              ? Get.find<UserController>().user.value == null
+              : true;
+
+          return Row(
+            children: [
+              if (!isGuest)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  width: _sidebarOpen ? 260 : 0,
+                  child: _sidebarOpen ? _buildSidebar() : const SizedBox(),
+                ),
+              Expanded(
+                child: Column(
+                  children: [
+                    isGuest ? _buildGuestTopBar() : _buildTopBar(),
+                    Expanded(child: widget.child),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          );
+        }),
       ),
     );
   }
@@ -114,6 +124,70 @@ class _MainLayoutState extends State<MainLayout> {
     );
   }
 
+  // ── Top bar visiteur : juste retour + connexion ──────────────────
+  Widget _buildGuestTopBar() {
+    return Container(
+      color: primaryDark,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Get.back(),
+            child: Container(
+              width: 36, height: 36,
+              decoration: BoxDecoration(
+                color: Colors.white12,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(widget.title,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700)),
+          ),
+          // ── Panier visible, mais invite à se connecter au clic ──────
+          GestureDetector(
+            onTap: () {
+              Get.snackbar(
+                'Connexion requise',
+                'Connectez-vous pour accéder à votre panier',
+                backgroundColor: primaryRed,
+                colorText: Colors.white,
+                snackPosition: SnackPosition.TOP,
+                margin: const EdgeInsets.all(16),
+                duration: const Duration(seconds: 2),
+              );
+              Get.toNamed('/login');
+            },
+            child: const Icon(Icons.shopping_cart_outlined,
+                color: Colors.white, size: 24),
+          ),
+          const SizedBox(width: 14),
+          GestureDetector(
+            onTap: () => Get.toNamed('/login'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: primaryRed,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Text('Se connecter',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ── Sidebar ───────────────────────────────────────────────────────────────
   Widget _buildSidebar() {
     return Container(
@@ -129,7 +203,7 @@ class _MainLayoutState extends State<MainLayout> {
                   _menuItem(Icons.home_outlined,          'Accueil',       '/home'),
                   _menuItem(Icons.category_outlined,      'Catalogue',     '/catalogue'),
                   _menuItem(Icons.shopping_cart_outlined, 'Mon panier',    '/cart', isBadge: true),
-                  _menuItem(Icons.receipt_long_outlined,  'Mes commandes', '/orders'),
+                  _menuItem(Icons.receipt_long_outlined,  'Mes commandes', '/orders', showPendingBadge: true),
                   _menuItem(Icons.favorite_outline,       'Favoris',       '/wishlist'),
                   _menuItem(Icons.person_outline,         'Mon profil',    '/profile'),
 
@@ -156,9 +230,8 @@ class _MainLayoutState extends State<MainLayout> {
                             ),
                             _menuItem(Icons.add_circle_outline,    'Ajouter produit',  '/admin/products/add'),
                             _menuItem(Icons.shopping_bag_outlined, 'Gérer produits',   '/admin/products'),
-                            _menuItem(Icons.list_alt_outlined,     'Toutes commandes', '/orders',
-                                arguments: {'isAdmin': true}),
-                            _menuItem(Icons.local_offer_outlined,  'Codes promo',      '/admin/promo'),
+                           _menuItem(Icons.category_outlined,     'Gérer catégorie', '/admin/categories'),
+                           _menuItem(Icons.local_offer_outlined,  'Codes promo',      '/admin/promo'),
                           ],
                         );
                       },
@@ -260,6 +333,7 @@ class _MainLayoutState extends State<MainLayout> {
     String? route, {
     bool     isBadge  = false,
     bool     isLogout = false,
+    bool     showPendingBadge = false,
     Object?  arguments,
   }) {
     final currentRoute = Get.currentRoute;
@@ -271,6 +345,7 @@ class _MainLayoutState extends State<MainLayout> {
       isActive: isActive,
       isLogout: isLogout,
       isBadge:  isBadge,
+      trailingWidget: showPendingBadge ? const _PendingOrdersBadge() : null,
       onTap: () {
         if (isLogout) {
           _confirmLogout();
@@ -296,37 +371,108 @@ class _MainLayoutState extends State<MainLayout> {
       content: const Text(
           'Voulez-vous vraiment vous déconnecter ?',
           style: TextStyle(fontSize: 13)),
+      actionsPadding: const EdgeInsets.fromLTRB(0, 0, 16, 12),
       actions: [
-        TextButton(
-          onPressed: () => Get.back(),
-          child: const Text('Annuler',
-              style: TextStyle(color: Colors.grey)),
+        GestureDetector(
+          onTap: () => Get.back(),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Text('Annuler',
+                style: TextStyle(color: Colors.grey, fontSize: 14)),
+          ),
         ),
-        ElevatedButton(
-          onPressed: () async {
+        GestureDetector(
+          onTap: () async {
             Get.back();
             final prefs = await SharedPreferences.getInstance();
             await prefs.remove('access_token');
             if (Get.isRegistered<CartController>()) {
               Get.find<CartController>().cart.value = null;
             }
-            Get.offAllNamed('/login');
+            // ── Essentiel : déclenche la réactivité de Obx dans build() ──
+            if (Get.isRegistered<UserController>()) {
+              Get.find<UserController>().user.value = null;
+            }
+            Get.offAllNamed('/home');
           },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: primaryRed,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8)),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: primaryRed,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text('Se déconnecter',
+                style: TextStyle(color: Colors.white, fontSize: 14)),
           ),
-          child: const Text('Se déconnecter',
-              style: TextStyle(color: Colors.white)),
         ),
       ],
     ));
   }
 }
 
-// ── Hover menu item ───────────────────────────────────────────────────────────
+// ── Badge : nombre de commandes en attente ────────────────────────────────
+
+class _PendingOrdersBadge extends StatefulWidget {
+  const _PendingOrdersBadge();
+
+  @override
+  State<_PendingOrdersBadge> createState() => _PendingOrdersBadgeState();
+}
+
+class _PendingOrdersBadgeState extends State<_PendingOrdersBadge> {
+  int _pendingCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchPendingCount();
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) _fetchPendingCount();
+    });
+  }
+
+  Future<void> _fetchPendingCount() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('access_token');
+      if (token == null) return;
+
+      final response = await http.get(
+        Uri.parse('https://boutique-fflda.fr/api/v1/orders'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        final List<dynamic> orders = jsonDecode(response.body);
+final count = orders
+    .where((o) =>
+        o['status'] == 'PENDING' ||
+        o['status'] == 'CONFIRMED' ||
+        o['status'] == 'AWAITING_ADMIN_REVIEW')
+    .length;        if (mounted) setState(() => _pendingCount = count);
+      }
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_pendingCount == 0) return const SizedBox();
+    return Container(
+      width: 18, height: 18,
+      decoration: const BoxDecoration(
+          color: Color(0xFFE30613), shape: BoxShape.circle),
+      child: Center(
+        child: Text('$_pendingCount',
+            style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9,
+                fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
+}
+
+// ── Menu item (survol retiré, cause du bug mouse_tracker) ────────────────────
 
 class _HoverMenuItem extends StatefulWidget {
   final IconData     icon;
@@ -334,6 +480,7 @@ class _HoverMenuItem extends StatefulWidget {
   final bool         isActive;
   final bool         isLogout;
   final bool         isBadge;
+  final Widget?      trailingWidget;
   final VoidCallback onTap;
 
   const _HoverMenuItem({
@@ -342,6 +489,7 @@ class _HoverMenuItem extends StatefulWidget {
     required this.isActive,
     required this.isLogout,
     required this.isBadge,
+    this.trailingWidget,
     required this.onTap,
   });
 
@@ -352,81 +500,66 @@ class _HoverMenuItem extends StatefulWidget {
 class _HoverMenuItemState extends State<_HoverMenuItem> {
   static const Color primaryRed = Color(0xFFE30613);
 
-  bool _hovered = false;
-
   @override
   Widget build(BuildContext context) {
     final color = widget.isLogout
         ? Colors.white54
-        : widget.isActive || _hovered
+        : widget.isActive
             ? Colors.white
             : Colors.white60;
 
-    return MouseRegion(
-      cursor:  SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit:  (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap:    widget.onTap,
-        child: Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap:    widget.onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          border: widget.isActive
+              ? const Border(
+                  left: BorderSide(color: primaryRed, width: 3))
+              : null,
+        ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          margin:   const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+          padding:  const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
           decoration: BoxDecoration(
-            border: widget.isActive
-                ? const Border(
-                    left: BorderSide(color: primaryRed, width: 3))
-                : _hovered
-                    ? const Border(
-                        left: BorderSide(color: Colors.white38, width: 3))
-                    : null,
+            color: widget.isActive
+                ? primaryRed.withOpacity(0.15)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
           ),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            margin:   const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-            padding:  const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-            decoration: BoxDecoration(
-              color: widget.isActive
-                  ? primaryRed.withOpacity(0.15)
-                  : _hovered
-                      ? Colors.white.withOpacity(0.12)
-                      : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                AnimatedScale(
-                  scale:    _hovered && !widget.isActive ? 1.1 : 1.0,
-                  duration: const Duration(milliseconds: 150),
-                  child:    Icon(widget.icon, color: color, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(widget.label,
-                      style: TextStyle(
-                          color:      color,
-                          fontSize:   13,
-                          fontWeight: widget.isActive || _hovered
-                              ? FontWeight.w600
-                              : FontWeight.normal)),
-                ),
-                if (widget.isBadge && Get.isRegistered<CartController>())
-                  Obx(() {
-                    final count = Get.find<CartController>().itemCount;
-                    if (count == 0) return const SizedBox();
-                    return Container(
-                      width: 18, height: 18,
-                      decoration: const BoxDecoration(
-                          color: primaryRed, shape: BoxShape.circle),
-                      child: Center(
-                        child: Text('$count',
-                            style: const TextStyle(
-                                color:      Colors.white,
-                                fontSize:   9,
-                                fontWeight: FontWeight.w700)),
-                      ),
-                    );
-                  }),
-              ],
-            ),
+          child: Row(
+            children: [
+              Icon(widget.icon, color: color, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(widget.label,
+                    style: TextStyle(
+                        color:      color,
+                        fontSize:   13,
+                        fontWeight: widget.isActive
+                            ? FontWeight.w600
+                            : FontWeight.normal)),
+              ),
+              if (widget.isBadge && Get.isRegistered<CartController>())
+                Obx(() {
+                  final count = Get.find<CartController>().itemCount;
+                  if (count == 0) return const SizedBox();
+                  return Container(
+                    width: 18, height: 18,
+                    decoration: const BoxDecoration(
+                        color: primaryRed, shape: BoxShape.circle),
+                    child: Center(
+                      child: Text('$count',
+                          style: const TextStyle(
+                              color:      Colors.white,
+                              fontSize:   9,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  );
+                }),
+              if (widget.trailingWidget != null) widget.trailingWidget!,
+            ],
           ),
         ),
       ),

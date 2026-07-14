@@ -8,7 +8,7 @@ class ForgotPasswordController extends GetxController {
   final emailCtrl = TextEditingController();
   final isSending = false.obs;
 
-  final _dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000/api/v1'));
+  final _dio = Dio(BaseOptions(baseUrl: 'https://boutique-fflda.fr/api/v1'));
 
   @override
   void onClose() {
@@ -22,7 +22,7 @@ class ForgotPasswordController extends GetxController {
     if (email.isEmpty || !GetUtils.isEmail(email)) {
       Get.snackbar(
         'Erreur', 'Email invalide',
-        snackPosition: SnackPosition.BOTTOM,
+        snackPosition: SnackPosition.TOP,
         backgroundColor: Colors.orange,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),
@@ -37,7 +37,7 @@ class ForgotPasswordController extends GetxController {
 
       Get.snackbar(
         'Email envoyé', 'Vérifiez votre boîte mail',
-        snackPosition: SnackPosition.BOTTOM,
+        snackPosition: SnackPosition.TOP,
         backgroundColor: kRed,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),
@@ -49,7 +49,7 @@ class ForgotPasswordController extends GetxController {
       final msg = e.response?.data?['message'] ?? 'Email introuvable';
       Get.snackbar(
         'Erreur', msg,
-        snackPosition: SnackPosition.BOTTOM,
+        snackPosition: SnackPosition.TOP,
         backgroundColor: Colors.redAccent,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),

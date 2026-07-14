@@ -28,7 +28,7 @@ class AuthController extends GetxController {
   final passwordError    = ''.obs;
   final passwordStrength = PasswordStrength.empty.obs;
 
-  static const baseUrl = 'http://localhost:3000/api/v1';
+  static const baseUrl = 'https://boutique-fflda.fr/api/v1';
 
   void togglePassword() => obscurePassword.value = !obscurePassword.value;
   void toggleConfirm()  => obscureConfirm.value  = !obscureConfirm.value;
@@ -136,7 +136,7 @@ await prefs.setString('user_email',     auth.email);
           'Succès', 'Connexion réussie',
           backgroundColor: const Color(0xFF1D9E75),
           colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin: const EdgeInsets.all(16),
           borderRadius: 8,
         );
@@ -211,7 +211,7 @@ await userController.getProfile();
           'Succès', 'Compte créé avec succès',
           backgroundColor: const Color(0xFF1D9E75),
           colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin: const EdgeInsets.all(16),
           borderRadius: 8,
         );

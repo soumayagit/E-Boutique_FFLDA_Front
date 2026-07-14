@@ -4,7 +4,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/cart_model.dart';
-const String kApiBaseUrl = 'http://localhost:3000/api/v1';
+const String kApiBaseUrl = 'https://boutique-fflda.fr/api/v1';
 
 class CartController extends GetxController {
   final cart      = Rxn<CartModel>();
@@ -81,7 +81,7 @@ class CartController extends GetxController {
           'Panier', 'Article ajouté au panier',
           backgroundColor: const Color(0xFF1D9E75),
           colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin: const EdgeInsets.all(16),
           duration: const Duration(seconds: 2),
         );
@@ -91,13 +91,13 @@ class CartController extends GetxController {
           'Erreur', body['message'] ?? 'Impossible d\'ajouter l\'article',
           backgroundColor: const Color(0xFFE30613),
           colorText: Colors.white,
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin: const EdgeInsets.all(16),
         );
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Erreur de connexion',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin: const EdgeInsets.all(16));
     }
   }
@@ -114,7 +114,7 @@ class CartController extends GetxController {
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Impossible de modifier la quantité',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin: const EdgeInsets.all(16));
     }
   }
@@ -128,13 +128,13 @@ class CartController extends GetxController {
       if (response.statusCode == 200) {
         cart.value = CartModel.fromJson(jsonDecode(response.body));
         Get.snackbar('Panier', 'Article supprimé',
-            snackPosition: SnackPosition.BOTTOM,
+            snackPosition: SnackPosition.TOP,
             margin: const EdgeInsets.all(16),
             duration: const Duration(seconds: 2));
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Impossible de supprimer l\'article',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin: const EdgeInsets.all(16));
     }
   }
@@ -150,7 +150,7 @@ class CartController extends GetxController {
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Impossible de vider le panier',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin: const EdgeInsets.all(16));
     }
   }

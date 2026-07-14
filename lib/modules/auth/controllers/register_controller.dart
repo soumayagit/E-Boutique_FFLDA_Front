@@ -16,7 +16,7 @@ class RegisterController extends GetxController {
   final obscureConfirm  = true.obs;
   final errorMessage    = ''.obs;
 
-  final _dio = Dio(BaseOptions(baseUrl: 'http://localhost:3000/api/v1'));
+  final _dio = Dio(BaseOptions(baseUrl: 'https://boutique-fflda.fr/api/v1'));
 
   void togglePassword() => obscurePassword.value = !obscurePassword.value;
   void toggleConfirm()  => obscureConfirm.value  = !obscureConfirm.value;
@@ -67,7 +67,7 @@ class RegisterController extends GetxController {
 
       Get.snackbar(
         'Compte créé', 'Vous pouvez maintenant vous connecter',
-        snackPosition: SnackPosition.BOTTOM,
+        snackPosition: SnackPosition.TOP,
         backgroundColor: kNavy,
         colorText: Colors.white,
         margin: const EdgeInsets.all(16),

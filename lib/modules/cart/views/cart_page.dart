@@ -3,10 +3,69 @@ import 'package:get/get.dart';
 import 'package:e_boutique_front/core/widgets/main_layout.dart';
 import '../controllers/cart_controller.dart';
 import '../models/cart_model.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
+class PromoCodeController extends GetxController {
+  final codeCtrl = TextEditingController();
+  final isApplying = false.obs;
+  final error = ''.obs;
+  final appliedCode = ''.obs;
+  final discountAmount = 0.0.obs;
+
+  static const String _apiUrl = 'https://boutique-fflda.fr/api/v1';
+
+  Future<void> applyCode(double subtotal) async {
+    final code = codeCtrl.text.trim();
+    if (code.isEmpty) {
+      error.value = 'Entrez un code promo';
+      return;
+    }
+    isApplying.value = true;
+    error.value = '';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('access_token');
+      final response = await http.post(
+        Uri.parse('$_apiUrl/promo/apply'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'code': code, 'orderAmount': subtotal}),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        discountAmount.value = (data['discountAmount'] as num?)?.toDouble() ?? 0.0;
+        appliedCode.value = code;
+      } else {
+        final data = jsonDecode(response.body);
+        error.value = data['message'] ?? 'Code promo invalide';
+        discountAmount.value = 0.0;
+        appliedCode.value = '';
+      }
+    } catch (e) {
+      error.value = 'Erreur de connexion';
+      discountAmount.value = 0.0;
+    } finally {
+      isApplying.value = false;
+    }
+  }
+
+  void removeCode() {
+    appliedCode.value = '';
+    discountAmount.value = 0.0;
+    codeCtrl.clear();
+    error.value = '';
+  }
+}
 class CartPage extends GetView<CartController> {
   const CartPage({super.key});
-
+CartController get controller => Get.isRegistered<CartController>()
+      ? Get.find<CartController>()
+      : Get.put(CartController(), permanent: true);
   static const Color primaryDark = Color(0xFF0D1B3E);
   static const Color primaryRed  = Color(0xFFE30613);
 
@@ -229,17 +288,22 @@ class CartPage extends GetView<CartController> {
     );
   }
 
-  Widget _buildSummary(CartModel cart) {
-    final totalTVA = cart.totalWithShipping * 0.20 / 1.20;
+Widget _buildSummary(CartModel cart) {
+  final promoCtrl = Get.put(PromoCodeController());
+  final totalTVA = cart.totalWithShipping * 0.20 / 1.20;
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color:        Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border:       Border.all(color: const Color(0xFFF0F0F0)),
-      ),
-      child: Column(
+  return Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color:        Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      border:       Border.all(color: const Color(0xFFF0F0F0)),
+    ),
+    child: Obx(() {
+      final discount = promoCtrl.discountAmount.value;
+      final finalTotal = (cart.totalWithShipping - discount).clamp(0, double.infinity);
+
+      return Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -266,6 +330,108 @@ class CartPage extends GetView<CartController> {
                       color:      primaryDark)),
             ],
           ),
+
+          // ── Code promo ──────────────────────────────────────────
+          const SizedBox(height: 14),
+          if (promoCtrl.appliedCode.value.isEmpty) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: promoCtrl.codeCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    style: const TextStyle(fontSize: 13, color: primaryDark),
+                    decoration: InputDecoration(
+                      hintText: 'Code promo',
+                      hintStyle: const TextStyle(fontSize: 13, color: Colors.grey),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      filled: true,
+                      fillColor: const Color(0xFFF8F9FA),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 40,
+                  child: ElevatedButton(
+                    onPressed: promoCtrl.isApplying.value
+                        ? null
+                        : () => promoCtrl.applyCode(cart.total),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryDark,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    child: promoCtrl.isApplying.value
+                        ? const SizedBox(
+                            width: 16, height: 16,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                        : const Text('Appliquer',
+                            style: TextStyle(color: Colors.white, fontSize: 13)),
+                  ),
+                ),
+              ],
+            ),
+            if (promoCtrl.error.value.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(promoCtrl.error.value,
+                  style: const TextStyle(color: primaryRed, fontSize: 12)),
+            ],
+          ] else ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE1F5EE),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.local_offer_outlined,
+                      color: Color(0xFF085041), size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Code "${promoCtrl.appliedCode.value}" appliqué',
+                      style: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF085041),
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: promoCtrl.removeCode,
+                    child: const Icon(Icons.close,
+                        size: 16, color: Color(0xFF085041)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          if (discount > 0) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Réduction',
+                    style: TextStyle(fontSize: 15, color: Color(0xFF085041))),
+                Text('-${discount.toStringAsFixed(2)} €',
+                    style: const TextStyle(
+                        fontSize:   15,
+                        fontWeight: FontWeight.w600,
+                        color:      Color(0xFF085041))),
+              ],
+            ),
+          ],
+
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 14),
             child: Divider(height: 1, thickness: 0.5),
@@ -278,7 +444,7 @@ class CartPage extends GetView<CartController> {
                       fontSize:   18,
                       fontWeight: FontWeight.w800,
                       color:      primaryDark)),
-              Text('${cart.totalWithShipping.toStringAsFixed(2)} €',
+              Text('${finalTotal.toStringAsFixed(2)} €',
                   style: const TextStyle(
                       fontSize:   20,
                       fontWeight: FontWeight.w800,
@@ -304,9 +470,10 @@ class CartPage extends GetView<CartController> {
             ),
           ),
         ],
-      ),
-    );
-  }
+      );
+    }),
+  );
+}
 
 Widget _buildCheckoutButton() {
   return Obx(() {

@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:e_boutique_front/core/widgets/main_layout.dart';
 import '../../users/controllers/user_controller.dart';
 
-const String kPromoApiUrl = 'http://localhost:3000/api/v1';
+const String kPromoApiUrl = 'https://boutique-fflda.fr/api/v1';
 
 // ── Modèle ────────────────────────────────────────────────────────────────────
 
@@ -133,7 +133,7 @@ class PromoController extends GetxController {
         Get.back();
         Get.snackbar(
           'Succès', 'Code promo créé',
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
           margin:          const EdgeInsets.all(16),
@@ -141,12 +141,12 @@ class PromoController extends GetxController {
       } else {
         final data = jsonDecode(response.body);
         Get.snackbar('Erreur', data['message'] ?? 'Erreur création',
-            snackPosition: SnackPosition.BOTTOM,
+            snackPosition: SnackPosition.TOP,
             margin:        const EdgeInsets.all(16));
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Erreur de connexion',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
     }
   }
@@ -166,7 +166,7 @@ class PromoController extends GetxController {
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Impossible de modifier',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
     }
   }
@@ -181,7 +181,7 @@ class PromoController extends GetxController {
         promos.removeWhere((p) => p.id == id);
         Get.snackbar(
           'Succès', 'Code promo supprimé',
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           backgroundColor: const Color(0xFF0D1B3E),
           colorText:       Colors.white,
           margin:          const EdgeInsets.all(16),
@@ -189,7 +189,7 @@ class PromoController extends GetxController {
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Impossible de supprimer',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
     }
   }
@@ -661,7 +661,7 @@ class _PromoPageState extends State<PromoPage> {
                 if (codeCtrl.text.isEmpty || valueCtrl.text.isEmpty) {
                   Get.snackbar('Erreur',
                       'Le code et la valeur sont obligatoires',
-                      snackPosition: SnackPosition.BOTTOM,
+                      snackPosition: SnackPosition.TOP,
                       margin:        const EdgeInsets.all(16));
                   return;
                 }

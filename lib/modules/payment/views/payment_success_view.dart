@@ -39,7 +39,7 @@ class PaymentSuccessView extends StatelessWidget {
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10)),
               ),
-              onPressed: () => Get.offAllNamed('/home'),
+           onPressed: () => Get.offAllNamed('/home', arguments: {'openDrawer': true}),
               child: const Text('Retour à la boutique',
                   style: TextStyle(
                       color: Colors.white,

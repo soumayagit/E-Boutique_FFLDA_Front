@@ -7,7 +7,7 @@ import 'package:e_boutique_front/core/widgets/main_layout.dart';
 import '../models/product_model.dart';
 import '../../users/controllers/user_controller.dart';
 
-const String kManageProductsApiUrl = 'http://localhost:3000/api/v1';
+const String kManageProductsApiUrl = 'https://boutique-fflda.fr/api/v1';
 
 // ── Controller ────────────────────────────────────────────────────────────────
 
@@ -53,9 +53,6 @@ class ManageProductsController extends GetxController {
   }
 
   // ── Met à jour le stock d'un produit ──────────────────────────────
-  // NOTE : suppose un endpoint PUT /products/:id/stock côté backend.
-  // Si cet endpoint n'existe pas encore, il faudra l'ajouter dans
-  // ProductController (NestJS) — dites-le moi et je vous le fournis.
   Future<bool> updateStock(String productId, int newStock) async {
     try {
       final token    = await _getToken();
@@ -73,13 +70,12 @@ class ManageProductsController extends GetxController {
       }
       if (response.statusCode == 200) {
         // ── Recharge la liste complète plutôt que de muter en place ──
-        // (évite toute dépendance à un copyWith() non garanti sur ProductModel)
         await fetchProducts();
         Get.snackbar(
           'Stock mis à jour', 'Le stock a été modifié',
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           margin:          const EdgeInsets.all(16),
           duration:        const Duration(seconds: 2),
         );
@@ -88,15 +84,53 @@ class ManageProductsController extends GetxController {
         Get.snackbar('Erreur', 'Impossible de modifier le stock',
             backgroundColor: const Color(0xFFE30613),
             colorText:       Colors.white,
-            snackPosition:   SnackPosition.BOTTOM,
+            snackPosition:   SnackPosition.TOP,
             margin:          const EdgeInsets.all(16));
         return false;
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Erreur de connexion',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
       return false;
+    }
+  }
+
+  // ── Supprime un produit ──────────────────────────────────────────
+  Future<void> deleteProduct(String productId) async {
+    try {
+      final token = await _getToken();
+      final response = await http.delete(
+        Uri.parse('$kManageProductsApiUrl/products/$productId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 401) {
+        await UserController.handleUnauthorized();
+        return;
+      }
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        await fetchProducts();
+        Get.snackbar(
+          'Produit supprimé', 'Le produit a été retiré du catalogue',
+          backgroundColor: const Color(0xFF1D9E75),
+          colorText:       Colors.white,
+          snackPosition:   SnackPosition.TOP,
+          margin:          const EdgeInsets.all(16),
+          duration:        const Duration(seconds: 2),
+        );
+      } else {
+        Get.snackbar('Erreur', 'Impossible de supprimer le produit',
+            backgroundColor: const Color(0xFFE30613),
+            colorText:       Colors.white,
+            snackPosition:   SnackPosition.TOP,
+            margin:          const EdgeInsets.all(16));
+      }
+    } catch (e) {
+      Get.snackbar('Erreur', 'Erreur de connexion',
+          snackPosition: SnackPosition.TOP,
+          margin:        const EdgeInsets.all(16));
     }
   }
 
@@ -172,6 +206,11 @@ class ManageProductsPage extends StatelessWidget {
     final controller = Get.isRegistered<ManageProductsController>()
         ? Get.find<ManageProductsController>()
         : Get.put(ManageProductsController());
+
+    // ── Recharge toujours la liste à l'affichage de la page ──
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.fetchProducts();
+    });
 
     return MainLayout(
       title: 'Gestion des stocks',
@@ -427,7 +466,7 @@ class ManageProductsPage extends StatelessWidget {
                   Expanded(flex: 2, child: Text('Statut',
                       style: TextStyle(
                           fontSize: 15, fontWeight: FontWeight.w600, color: Colors.grey))),
-                  SizedBox(width: 60),
+                  SizedBox(width: 90),
                 ],
               ),
             ),
@@ -521,20 +560,68 @@ class ManageProductsPage extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: 60,
-            child: IconButton(
-              icon: const Icon(Icons.edit_outlined, size: 18, color: primaryDark),
-              onPressed: () {
-                if (id.isEmpty) return;
-                final newStock = int.tryParse(ctrl.text);
-                if (newStock != null && newStock >= 0) {
-                  controller.updateStock(id, newStock);
-                }
-              },
+            width: 90,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.check_circle_outline,
+                      size: 20, color: Color(0xFF1D9E75)),
+                  tooltip: 'Valider le stock',
+                  onPressed: () {
+                    if (id.isEmpty) return;
+                    final newStock = int.tryParse(ctrl.text);
+                    if (newStock != null && newStock >= 0) {
+                      controller.updateStock(id, newStock);
+                    }
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline,
+                      size: 20, color: primaryRed),
+                  tooltip: 'Supprimer le produit',
+                  onPressed: () {
+                    if (id.isEmpty) return;
+                    _confirmDelete(controller, id, p.name ?? 'ce produit');
+                  },
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  void _confirmDelete(ManageProductsController controller, String productId,
+      String productName) {
+    Get.dialog(AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      title: const Text('Supprimer le produit',
+          style: TextStyle(
+              color: primaryDark, fontSize: 16, fontWeight: FontWeight.w700)),
+      content: Text(
+          'Voulez-vous vraiment supprimer "$productName" ? Cette action est irréversible.',
+          style: const TextStyle(fontSize: 13)),
+      actions: [
+        TextButton(
+          onPressed: () => Get.back(),
+          child: const Text('Annuler', style: TextStyle(color: Colors.grey)),
+        ),
+        ElevatedButton(
+          onPressed: () async {
+            Get.back();
+            await controller.deleteProduct(productId);
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: primaryRed,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+          child: const Text('Supprimer',
+              style: TextStyle(color: Colors.white, fontSize: 13)),
+        ),
+      ],
+    ));
   }
 }

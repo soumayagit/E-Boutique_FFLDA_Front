@@ -391,42 +391,41 @@ Widget build(BuildContext context) {
     setState(() {}); // ← force rebuild après détection
   }
 
-  Widget _buildImageCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color:        Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border:       Border.all(color: const Color(0xFFEEEEEE)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _cardTitle(Icons.photo_outlined, 'Image du produit'),
-          const SizedBox(height: 12),
-          Container(
-            height: 160,
-            width:  double.infinity,
-            decoration: BoxDecoration(
-              color:        const Color(0xFFEEF1F8),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Center(
-              child: Icon(Icons.image_outlined,
-                  color: Colors.grey, size: 48),
-            ),
+Widget _buildImageCard() {
+  return Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      color:        Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      border:       Border.all(color: const Color(0xFFEEEEEE)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _cardTitle(Icons.photo_outlined, 'Image du produit'),
+        const SizedBox(height: 12),
+        Container(
+          height: 160,
+          width:  double.infinity,
+          decoration: BoxDecoration(
+            color:        const Color(0xFFEEF1F8),
+            borderRadius: BorderRadius.circular(10),
           ),
-          const SizedBox(height: 12),
-          _buildField('URL de l\'image', controller.imageUrlCtrl,
-              hint: 'https://...'),
-          const SizedBox(height: 6),
-          const Text('Colle l\'URL d\'une image hébergée en ligne',
-              style: TextStyle(fontSize: 11, color: Colors.grey)),
-        ],
-      ),
-    );
-  }
-
+          child: const Center(
+            child: Icon(Icons.image_outlined,
+                color: Colors.grey, size: 48),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildField('URL de l\'image', controller.imageUrlCtrl,
+            hint: 'https://...'),
+        const SizedBox(height: 6),
+        const Text('Colle l\'URL d\'une image hébergée en ligne',
+            style: TextStyle(fontSize: 11, color: Colors.grey)),
+      ],
+    ),
+  );
+}
   Widget _buildFooter() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,

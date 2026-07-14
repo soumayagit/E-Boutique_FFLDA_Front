@@ -11,7 +11,7 @@ import 'zoomable_image.dart';
 import '../../cart/controllers/cart_controller.dart';
 import 'package:e_boutique_front/core/widgets/main_layout.dart';
 
-const String kApiBaseUrl = 'http://localhost:3000/api/v1';
+const String kApiBaseUrl = 'https://boutique-fflda.fr/api/v1';
 
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({Key? key, required this.product}) : super(key: key);
@@ -735,18 +735,32 @@ void _pickPlanFile() {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Taille',
-                style: TextStyle(
-                    fontSize:   14,
-                    fontWeight: FontWeight.w700,
-                    color:      primaryDark)),
-            if (_selectedSize != null) ...[
-              const SizedBox(width: 8),
-              Text('— $_selectedSize',
-                  style: const TextStyle(
-                      fontSize: 14, color: Colors.grey)),
-            ],
+            Row(
+              children: [
+                const Text('TAILLE',
+                    style: TextStyle(
+                        fontSize:   13,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                        color:      primaryDark)),
+                if (_selectedSize != null) ...[
+                  const SizedBox(width: 8),
+                  Text('— $_selectedSize',
+                      style: const TextStyle(
+                          fontSize: 14, color: Colors.grey)),
+                ],
+              ],
+            ),
+            GestureDetector(
+              onTap: () {},
+              child: const Text('Guide des tailles',
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: primaryRed,
+                      decoration: TextDecoration.underline)),
+            ),
           ],
         ),
         const SizedBox(height: 10),
@@ -904,42 +918,52 @@ final isTapisLutte = categoryName.contains('tapis') ||
       maxStock = variant.stock;
     }
 
+    final displayCategoryName = (product is ProductModel)
+        ? (product.categoryName ?? '')
+        : '';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(product.name,
+        if (displayCategoryName.isNotEmpty) ...[
+          Text(displayCategoryName.toUpperCase(),
+              style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: primaryRed,
+                  letterSpacing: 1)),
+          const SizedBox(height: 8),
+        ],
+        Text(product.name.toString().toUpperCase(),
             style: const TextStyle(
-                fontSize:   22,
-                fontWeight: FontWeight.w700,
-                color:      primaryDark)),
-        const SizedBox(height: 8),
+                fontSize:   28,
+                fontWeight: FontWeight.w900,
+                color:      primaryDark,
+                height: 1.1)),
+        const SizedBox(height: 12),
         Row(
           children: [
-            _buildStars(_averageRating, size: 17),
+            _buildStars(_averageRating, size: 16, color: primaryRed),
             const SizedBox(width: 8),
             Text(_averageRating.toStringAsFixed(1),
                 style: const TextStyle(
-                    fontSize: 14, color: Colors.grey)),
+                    fontSize: 13, color: Colors.grey, fontWeight: FontWeight.w600)),
             const SizedBox(width: 6),
-            const Text('·',
-                style: TextStyle(color: Colors.grey)),
+            const Text('·', style: TextStyle(color: Colors.grey)),
             const SizedBox(width: 6),
             Text('$_reviewCount avis',
-                style: const TextStyle(
-                    fontSize:   14,
-                    color:      Color(0xFF185FA5),
-                    decoration: TextDecoration.underline)),
+                style: const TextStyle(fontSize: 13, color: Colors.grey)),
           ],
         ),
         const SizedBox(height: 18),
         Text('${product.price.toStringAsFixed(2)} €',
             style: const TextStyle(
-                fontSize:   28,
-                fontWeight: FontWeight.w800,
-                color:      primaryRed)),
+                fontSize:   26,
+                fontWeight: FontWeight.w900,
+                color:      primaryDark)),
         const SizedBox(height: 6),
         _buildStockStatus(product.stock as int),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
         if (product.description != null &&
             (product.description as String).isNotEmpty) ...[
@@ -968,39 +992,47 @@ final isTapisLutte = categoryName.contains('tapis') ||
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: canAddToCart
-                        ? primaryDark
+                        ? primaryRed
                         : Colors.grey[400],
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: canAddToCart
-                      ? () async {
-                          final cartCtrl = Get.put(CartController());
-                          String? variantId;
-                          if (_selectedSize != null) {
-                            final v = variants.firstWhere(
-                                (v) => v.size == _selectedSize);
-                            variantId = v.id;
-                          }
-                          await cartCtrl.addItem(
-                            product.id,
-                            _quantity,
-                            variantId: variantId,
-                          );
-                        }
-                      : null,
-                  icon: const Icon(Icons.add_shopping_cart,
+    ? () async {
+        final prefs = await SharedPreferences.getInstance();
+        final token = prefs.getString('access_token');
+        if (token == null) {
+          Get.toNamed('/login');
+          return;
+        }
+
+        final cartCtrl = Get.put(CartController());
+        String? variantId;
+        if (_selectedSize != null) {
+          final v = variants.firstWhere(
+              (v) => v.size == _selectedSize);
+          variantId = v.id;
+        }
+        await cartCtrl.addItem(
+          product.id,
+          _quantity,
+          variantId: variantId,
+        );
+      }
+    : null,
+                  icon: const Icon(Icons.shopping_bag_outlined,
                       color: Colors.white, size: 18),
                   label: Text(
                     product.stock <= 0
-                        ? 'Indisponible'
+                        ? 'INDISPONIBLE'
                         : hasVariants && _selectedSize == null
-                            ? 'Choisir une taille'
-                            : 'Ajouter au panier',
+                            ? 'CHOISIR UNE TAILLE'
+                            : 'AJOUTER AU PANIER',
                     style: const TextStyle(
                         color:      Colors.white,
-                        fontWeight: FontWeight.w600),
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.5),
                   ),
                 ),
               ),
@@ -1382,6 +1414,24 @@ final isTapisLutte = categoryName.contains('tapis') ||
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  GestureDetector(
+                    onTap: () => Get.back(),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.chevron_left,
+                            color: primaryDark, size: 18),
+                        SizedBox(width: 2),
+                        Text('RETOUR',
+                            style: TextStyle(
+                                color: primaryDark,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.5)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   if (isDesktop)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1443,7 +1493,7 @@ class _WishlistButton extends StatefulWidget {
 
 class _WishlistButtonState extends State<_WishlistButton> {
   static const Color primaryRed = Color(0xFFE30613);
-  static const String _apiUrl   = 'http://localhost:3000/api/v1';
+  static const String _apiUrl   = 'https://boutique-fflda.fr/api/v1';
 
   bool _isFav   = false;
   bool _loading = false;

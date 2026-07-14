@@ -7,7 +7,7 @@ import 'package:e_boutique_front/core/widgets/main_layout.dart';
 import '../models/order_model.dart';
 import '../../users/controllers/user_controller.dart';
 
-const String kOrdersApiUrl = 'http://localhost:3000/api/v1';
+const String kOrdersApiUrl = 'https://boutique-fflda.fr/api/v1';
 
 // ── Controller ────────────────────────────────────────────────────────────────
 
@@ -78,7 +78,7 @@ class OrdersController extends GetxController {
           'Succès', 'Statut mis à jour',
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           margin:          const EdgeInsets.all(16),
           duration:        const Duration(seconds: 2),
         );
@@ -86,12 +86,12 @@ class OrdersController extends GetxController {
         Get.snackbar('Erreur', 'Impossible de modifier le statut',
             backgroundColor: const Color(0xFFE30613),
             colorText:       Colors.white,
-            snackPosition:   SnackPosition.BOTTOM,
+            snackPosition:   SnackPosition.TOP,
             margin:          const EdgeInsets.all(16));
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Erreur de connexion',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
     }
   }
@@ -558,7 +558,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           'Statut mis à jour → ${statusLabel(newStatus)}',
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           margin:          const EdgeInsets.all(16),
           duration:        const Duration(seconds: 2),
         );
@@ -566,12 +566,12 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         Get.snackbar('Erreur', 'Impossible de modifier le statut',
             backgroundColor: primaryRed,
             colorText:       Colors.white,
-            snackPosition:   SnackPosition.BOTTOM,
+            snackPosition:   SnackPosition.TOP,
             margin:          const EdgeInsets.all(16));
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Erreur de connexion',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
     } finally {
       setState(() => isUpdating = false);

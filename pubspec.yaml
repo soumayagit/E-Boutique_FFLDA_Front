@@ -19,6 +19,7 @@ dependencies:
   flutter_stripe: 9.5.0+1
   url_launcher: ^6.2.0
   google_fonts: ^5.1.0
+  image_picker: ^1.0.7
 
 dev_dependencies:
   flutter_test:
@@ -29,3 +30,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/logo_france_lutte.png
+    - assets/images/carousel/

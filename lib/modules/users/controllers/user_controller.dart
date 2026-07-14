@@ -23,7 +23,7 @@ class UserController extends GetxController {
   final obscureNew     = true.obs;
   final obscureConfirm = true.obs;
 
-  static const baseUrl = 'http://localhost:3000/api/v1';
+  static const baseUrl = 'https://boutique-fflda.fr/api/v1';
   String? _token;
 
   @override
@@ -33,13 +33,39 @@ class UserController extends GetxController {
   }
 
   Future<void> _loadTokenAndProfile() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('access_token');
-    if (token != null && token.isNotEmpty) {
-      _token = token;
-      await getProfile();
+  final prefs = await SharedPreferences.getInstance();
+  final token = prefs.getString('access_token');
+  if (token == null || token.isEmpty) return;
+
+  _token = token;
+
+  // ── Vérification silencieuse au démarrage ────────────────────────
+  // Contrairement à getProfile(), on ne redirige JAMAIS de force ici :
+  // un token expiré au chargement initial doit simplement repasser
+  // l'utilisateur en mode visiteur, sans snackbar ni redirection.
+  try {
+    final response = await http.get(
+      Uri.parse('$baseUrl/users/profile'),
+      headers: _headers,
+    );
+    if (response.statusCode == 200) {
+      final data = jsonDecode(response.body);
+      user.value         = UserModel.fromJson(data);
+      firstNameCtrl.text = user.value?.firstName ?? '';
+      lastNameCtrl.text  = user.value?.lastName  ?? '';
+      phoneCtrl.text     = user.value?.phone     ?? '';
+    } else if (response.statusCode == 401) {
+      // Token invalide/expiré : nettoyage silencieux, pas de redirection
+      await prefs.remove('access_token');
+      _token     = null;
+      user.value = null;
     }
+  } catch (_) {
+    // Erreur réseau au démarrage : on n'affiche rien, l'utilisateur
+    // reste simplement en mode visiteur.
   }
+}
+  
 
   void setToken(String token) {
     _token = token;
@@ -64,7 +90,7 @@ class UserController extends GetxController {
       'Veuillez vous reconnecter',
       backgroundColor: const Color(0xFFE30613),
       colorText:       Colors.white,
-      snackPosition:   SnackPosition.BOTTOM,
+      snackPosition:   SnackPosition.TOP,
       margin:          const EdgeInsets.all(16),
       duration:        const Duration(seconds: 3),
     );
@@ -113,7 +139,7 @@ class UserController extends GetxController {
           'Succès', 'Profil mis à jour',
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           margin:          const EdgeInsets.all(16),
           borderRadius:    8,
         );
@@ -153,7 +179,7 @@ class UserController extends GetxController {
           'Succès', 'Mot de passe modifié',
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           margin:          const EdgeInsets.all(16),
           borderRadius:    8,
         );
@@ -215,7 +241,7 @@ class UserController extends GetxController {
           'Succès', 'Rôle mis à jour',
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           margin:          const EdgeInsets.all(16),
           borderRadius:    8,
         );
@@ -227,7 +253,7 @@ class UserController extends GetxController {
         'Erreur', 'Impossible de modifier le rôle',
         backgroundColor: Colors.redAccent,
         colorText:       Colors.white,
-        snackPosition:   SnackPosition.BOTTOM,
+        snackPosition:   SnackPosition.TOP,
         margin:          const EdgeInsets.all(16),
         borderRadius:    8,
       );

@@ -10,7 +10,7 @@ import 'package:flutter/foundation.dart';
 import '../../users/controllers/user_controller.dart';
 import '../../cart/controllers/cart_controller.dart';
 
-const String kCheckoutApiUrl = 'http://localhost:3000/api/v1';
+const String kCheckoutApiUrl = 'https://boutique-fflda.fr/api/v1';
 
 enum PaymentMethod { card, paypal, cod }
 
@@ -773,33 +773,39 @@ class _CheckoutPageState extends State<CheckoutPage> {
               ),
               const SizedBox(height: 12),
               // ── Bandeau info si commande sur-mesure ─────────────────
-              Obx(() => controller.requiresValidation
-                  ? Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color:        const Color(0xFFE6F1FB),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.info_outline,
-                              color: primaryBlue, size: 16),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Votre panier contient un article sur-mesure. '
-                              'Il sera d\'abord examiné par notre équipe, '
-                              'qui vous enverra un devis avant tout paiement.',
-                              style: TextStyle(
-                                  fontSize: 12, color: primaryBlue),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : const SizedBox()),
+              Obx(() {
+  final cartRegistered = Get.isRegistered<CartController>();
+  final needsValidation = cartRegistered
+      ? (Get.find<CartController>().cart.value != null &&
+          controller.requiresValidation)
+      : false;
+
+  return needsValidation
+      ? Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color:        const Color(0xFFE6F1FB),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.info_outline, color: primaryBlue, size: 16),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Votre panier contient un article sur-mesure. '
+                  'Il sera d\'abord examiné par notre équipe, '
+                  'qui vous enverra un devis avant tout paiement.',
+                  style: TextStyle(fontSize: 12, color: primaryBlue),
+                ),
+              ),
+            ],
+          ),
+        )
+      : const SizedBox();
+}),
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -951,7 +957,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              _buildPromoSection(),
+              //_buildPromoSection(),
               const SizedBox(height: 12),
               Obx(() => controller.error.value.isNotEmpty
                   ? Padding(
@@ -1090,24 +1096,36 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
                 const SizedBox(width: 8),
                 Obx(() => ElevatedButton(
-                  onPressed: controller.isApplyingPromo.value
-                      ? null
-                      : () async {
-                          final token    = await controller._getToken();
-                          final response = await http.get(
-                            Uri.parse('$kCheckoutApiUrl/cart'),
-                            headers: {
-                              'Content-Type':  'application/json',
-                              'Authorization': 'Bearer $token',
-                            },
-                          );
-                          if (response.statusCode == 200) {
-                            final data  = jsonDecode(response.body);
-                            final total = double.parse(
-                                data['totalWithShipping'].toString());
-                            controller.applyPromoCode(total);
-                          }
-                        },
+                 onPressed: controller.isApplyingPromo.value
+    ? null
+    : () async {
+        print("CLIC APPLIQUER PROMO");
+
+        final token = await controller._getToken();
+
+        final response = await http.get(
+          Uri.parse('$kCheckoutApiUrl/cart'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+        );
+
+        print("CART STATUS: ${response.statusCode}");
+        print("CART BODY: ${response.body}");
+
+        if (response.statusCode == 200) {
+          final data = jsonDecode(response.body);
+
+          final total = double.parse(
+            data['totalWithShipping'].toString(),
+          );
+
+          print("TOTAL ENVOYE PROMO: $total");
+
+          await controller.applyPromoCode(total);
+        }
+      },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryDark,
                     elevation: 0,

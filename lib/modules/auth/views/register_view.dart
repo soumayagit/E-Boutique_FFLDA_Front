@@ -9,17 +9,31 @@ class RegisterView extends GetView<RegisterController> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kNavyLight,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 28),
-              _buildCard(),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF0A1330),
+              Color(0xFF1D2E6E),
+              Color(0xFFB3121F),
+              Color(0xFFE30613),
             ],
+            stops: [0.0, 0.4, 0.75, 1.0],
+          ),
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _buildHeader(),
+                const SizedBox(height: 28),
+                _buildCard(),
+              ],
+            ),
           ),
         ),
       ),
@@ -46,9 +60,9 @@ class RegisterView extends GetView<RegisterController> {
         ),
         const SizedBox(height: 14),
         const Text(
-          'E Boutique FFLDA',
+          'E-Boutique-FFLDA',
           style: TextStyle(
-            color: kNavy,
+            color: Colors.white,
             fontSize: 20,
             fontWeight: FontWeight.w700,
             letterSpacing: 1,
@@ -57,7 +71,7 @@ class RegisterView extends GetView<RegisterController> {
         const SizedBox(height: 4),
         Text(
           'Créer votre compte',
-          style: TextStyle(color: kMuted, fontSize: 13),
+          style: TextStyle(color: Colors.white.withOpacity(0.75), fontSize: 13),
         ),
       ],
     );

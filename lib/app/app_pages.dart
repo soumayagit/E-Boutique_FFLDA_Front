@@ -31,9 +31,10 @@ import '../modules/wishlist/views/wishlist_page.dart';
 import '../modules/promo/views/promo_page.dart';
 import '../modules/promo/bindings/promo_binding.dart';
 import '../modules/catalog/views/manage_products_page.dart';
+import '../modules/catalog/views/add_category_page.dart';
 
 abstract class AppPages {
-  static const initial = '/login';
+  static const initial = '/home';
 
   static final routes = [
     GetPage(
@@ -134,6 +135,11 @@ GetPage(
 GetPage(
   name: '/admin/products',
   page: () => const ManageProductsPage(),
+),
+GetPage(
+  name: '/admin/categories',
+  page: () => const AddCategoryPage(),
+  binding: AddCategoryBinding(),   // ← ajouté
 ),
   ];
 }

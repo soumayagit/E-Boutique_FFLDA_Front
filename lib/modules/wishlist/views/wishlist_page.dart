@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:e_boutique_front/core/widgets/main_layout.dart';
 import '../../cart/controllers/cart_controller.dart';
 
-const String kWishlistApiUrl = 'http://localhost:3000/api/v1';
+const String kWishlistApiUrl = 'https://boutique-fflda.fr/api/v1';
 
 // ── Modèle ────────────────────────────────────────────────────────────────────
 
@@ -101,7 +101,7 @@ class WishlistController extends GetxController {
         items.removeWhere((i) => i.productId == productId);
         Get.snackbar(
           'Favoris', 'Retiré des favoris',
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           backgroundColor: const Color(0xFF0D1B3E),
           colorText:       Colors.white,
           margin:          const EdgeInsets.all(16),
@@ -110,7 +110,7 @@ class WishlistController extends GetxController {
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Impossible de retirer',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
     }
   }
@@ -128,7 +128,7 @@ class WishlistController extends GetxController {
         }
         Get.snackbar(
           'Panier', 'Article ajouté au panier',
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
           margin:          const EdgeInsets.all(16),
@@ -137,7 +137,7 @@ class WishlistController extends GetxController {
       }
     } catch (e) {
       Get.snackbar('Erreur', 'Impossible d\'ajouter au panier',
-          snackPosition: SnackPosition.BOTTOM,
+          snackPosition: SnackPosition.TOP,
           margin:        const EdgeInsets.all(16));
     }
   }
@@ -166,7 +166,7 @@ class WishlistController extends GetxController {
       Get.snackbar(
         'Panier',
         '$success article${success > 1 ? 's' : ''} ajouté${success > 1 ? 's' : ''} au panier ✅',
-        snackPosition:   SnackPosition.BOTTOM,
+        snackPosition:   SnackPosition.TOP,
         backgroundColor: const Color(0xFF1D9E75),
         colorText:       Colors.white,
         margin:          const EdgeInsets.all(16),

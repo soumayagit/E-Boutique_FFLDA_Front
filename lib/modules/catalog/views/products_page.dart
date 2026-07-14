@@ -194,26 +194,26 @@ class ProductsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildProductCard(ProductModel product) {
-    final double rating      = product.averageRating;
-    final int    reviewCount = product.reviewCount;
+Widget _buildProductCard(ProductModel product) {
+  final double rating      = product.averageRating;
+  final int    reviewCount = product.reviewCount;
 
-    return GestureDetector(
-      onTap: () => Get.to(() => ProductDetailPage(product: product)),
-      child: Container(
-        decoration: BoxDecoration(
-          color:        Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border:       Border.all(color: const Color(0xFFF0F0F0)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                Container(
-                  width:  double.infinity,
-                  height: 130,
+  return GestureDetector(
+    onTap: () => Get.to(() => ProductDetailPage(product: product)),
+    child: Container(
+      decoration: BoxDecoration(
+        color:        Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border:       Border.all(color: const Color(0xFFF0F0F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Stack(
+            children: [
+              AspectRatio(
+                aspectRatio: 1.1,
+                child: Container(
                   decoration: const BoxDecoration(
                     color: Color(0xFFEEF1F8),
                     borderRadius: BorderRadius.only(
@@ -230,6 +230,7 @@ class ProductsPage extends StatelessWidget {
                           child: Image.network(
                             product.imageUrl!,
                             fit: BoxFit.cover,
+                            width: double.infinity,
                             errorBuilder: (_, __, ___) => const Icon(
                               Icons.inventory_2_outlined,
                               color: primaryDark,
@@ -242,113 +243,86 @@ class ProductsPage extends StatelessWidget {
                               color: primaryDark, size: 40),
                         ),
                 ),
-                if (product.stock < 5)
-                  Positioned(
-                    top: 8, left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color:        primaryRed,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: const Text('Stock limité',
-                          style: TextStyle(
-                              color:      Colors.white,
-                              fontSize:   9,
-                              fontWeight: FontWeight.w700)),
-                    ),
-                  ),
+              ),
+              if (product.stock < 5)
                 Positioned(
-                  top: 8, right: 8,
-                  child: _WishlistButton(productId: product.id),
+                  top: 8, left: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color:        primaryRed,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: const Text('Stock limité',
+                        style: TextStyle(
+                            color:      Colors.white,
+                            fontSize:   9,
+                            fontWeight: FontWeight.w700)),
+                  ),
                 ),
+              Positioned(
+                top: 8, right: 8,
+                child: _WishlistButton(productId: product.id),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            child: Row(
+              children: [
+                const Icon(Icons.star, color: primaryRed, size: 15),
+                const SizedBox(width: 4),
+                Text(rating.toStringAsFixed(1),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: primaryDark)),
+                const SizedBox(width: 4),
+                Text('($reviewCount)',
+                    style: const TextStyle(
+                        fontSize: 11, color: Colors.grey)),
               ],
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Text(product.name.toUpperCase(),
+              style: const TextStyle(
+                fontSize:   13,
+                fontWeight: FontWeight.w800,
+                color:      primaryDark,
+                letterSpacing: 0.2,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (product.description != null && product.description!.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-              child: Text(product.name,
-                style: const TextStyle(
-                  fontSize:   13,
-                  fontWeight: FontWeight.w600,
-                  color:      primaryDark,
-                ),
-                maxLines: 2,
+              padding: const EdgeInsets.fromLTRB(12, 3, 12, 0),
+              child: Text(product.description!,
+                style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey[600]),
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-              child: Row(
-                children: [
-                  _buildStars(rating),
-                  const SizedBox(width: 4),
-                  Text('($reviewCount)',
-                      style: const TextStyle(
-                          fontSize: 10, color: Colors.grey)),
-                ],
-              ),
-            ),
-            const Spacer(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('${product.price.toStringAsFixed(2)} €',
-                      style: const TextStyle(
-                        fontSize:   15,
-                        fontWeight: FontWeight.w700,
-                        color:      primaryRed,
-                      )),
-                  GestureDetector(
-                    // ── Correction : passe par CartController au lieu ────
-                    // d'un appel HTTP direct dupliqué, pour que le badge
-                    // panier et la page panier se mettent à jour immédiatement.
-                    onTap: () async {
-                      final prefs = await SharedPreferences.getInstance();
-                      final token = prefs.getString('access_token');
-                      if (token == null) {
-                        Get.snackbar('Connexion requise',
-                            'Connectez-vous pour ajouter au panier',
-                            snackPosition: SnackPosition.BOTTOM,
-                            margin:        const EdgeInsets.all(16));
-                        return;
-                      }
-                      if (!Get.isRegistered<CartController>()) {
-                        Get.put(CartController());
-                      }
-                      await Get.find<CartController>()
-                          .addItem(product.id, 1);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color:        primaryDark,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.add, color: Colors.white, size: 12),
-                          SizedBox(width: 4),
-                          Text('Ajouter',
-                              style: TextStyle(
-                                  color:      Colors.white,
-                                  fontSize:   10,
-                                  fontWeight: FontWeight.w600)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+            child: Text('${product.price.toStringAsFixed(2)} €',
+                style: const TextStyle(
+                  fontSize:   18,
+                  fontWeight: FontWeight.w800,
+                  color:      primaryDark,
+                )),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
 }
 
 // ── Bouton favori stateful ────────────────────────────────────────────────────
@@ -365,7 +339,7 @@ class _WishlistButtonState extends State<_WishlistButton> {
   bool _isFav   = false;
   bool _loading = false;
 
-  static const String _apiUrl    = 'http://localhost:3000/api/v1';
+  static const String _apiUrl    = 'https://boutique-fflda.fr/api/v1';
   static const Color  primaryRed = Color(0xFFE30613);
 
   @override

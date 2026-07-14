@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image_picker/image_picker.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import '../models/category_model.dart';
@@ -27,7 +28,12 @@ class AddProductController extends GetxController {
   final RxString error              = ''.obs;
   final RxList<CategoryModel> categories = <CategoryModel>[].obs;
 
-  static const String baseUrl = 'http://localhost:3000/api/v1';
+  // ── Gestion de l'image produit choisie localement ──
+  final Rx<Uint8List?> pickedImageBytes = Rx<Uint8List?>(null);
+  final RxString pickedImageName = ''.obs;
+  final RxBool isUploadingImage = false.obs;
+
+  static const String baseUrl = 'https://boutique-fflda.fr/api/v1';
 
   // Vérifie si la catégorie sélectionnée est "Tapis"
   bool get isTapisCategory {
@@ -78,6 +84,63 @@ class AddProductController extends GetxController {
     }
   }
 
+  // ── Choisir une image produit depuis l'appareil ──
+  Future<void> pickImage() async {
+    final picker = ImagePicker();
+    final XFile? file = await picker.pickImage(source: ImageSource.gallery);
+    if (file == null) return;
+
+    final bytes = await file.readAsBytes();
+    pickedImageBytes.value = bytes;
+    pickedImageName.value = file.name;
+    imageUrlCtrl.clear();
+  }
+
+  void clearPickedImage() {
+    pickedImageBytes.value = null;
+    pickedImageName.value = '';
+  }
+
+  // ── Upload de l'image produit vers le backend, renvoie l'URL ──
+  Future<String?> _uploadImage() async {
+    if (pickedImageBytes.value == null) return null;
+
+    isUploadingImage.value = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('access_token');
+
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/upload'),
+      );
+      request.headers['Authorization'] = 'Bearer $token';
+      request.files.add(http.MultipartFile.fromBytes(
+        'file',
+        pickedImageBytes.value!,
+        filename: pickedImageName.value.isEmpty
+            ? 'image.jpg'
+            : pickedImageName.value,
+      ));
+
+      final streamed = await request.send();
+      final response = await http.Response.fromStream(streamed);
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        final body = jsonDecode(response.body);
+        return body['url'] as String?;
+      } else {
+        error.value = 'Échec de l\'upload de l\'image';
+        return null;
+      }
+    } catch (e) {
+      error.value = 'Erreur réseau lors de l\'upload';
+      return null;
+    } finally {
+      isUploadingImage.value = false;
+    }
+  }
+
   // ── OCR : détecte les dimensions depuis un plan image ────────────────────
   Future<void> extractDimensionsFromPlan(Uint8List imageBytes, String fileName) async {
     isDetectingDimensions.value = true;
@@ -119,7 +182,7 @@ class AddProductController extends GetxController {
         Get.snackbar(
           'Dimensions détectées ✅',
           'Vérifiez et corrigez si nécessaire',
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
           margin:          const EdgeInsets.all(16),
@@ -156,6 +219,20 @@ class AddProductController extends GetxController {
     error.value     = '';
 
     try {
+      // ── Si une image locale a été choisie, on l'upload d'abord ──
+      String? finalImageUrl = imageUrlCtrl.text.trim().isEmpty
+          ? null
+          : imageUrlCtrl.text.trim();
+
+      if (pickedImageBytes.value != null) {
+        final uploadedUrl = await _uploadImage();
+        if (uploadedUrl == null) {
+          isLoading.value = false;
+          return;
+        }
+        finalImageUrl = uploadedUrl;
+      }
+
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('access_token');
 
@@ -164,9 +241,7 @@ class AddProductController extends GetxController {
         'description': descriptionCtrl.text.trim(),
         'price':       double.parse(priceCtrl.text.trim()),
         'stock':       int.parse(stockCtrl.text.trim()),
-        'imageUrl':    imageUrlCtrl.text.trim().isEmpty
-                         ? null
-                         : imageUrlCtrl.text.trim(),
+        'imageUrl':    finalImageUrl,
         'categoryId':  selectedCategoryId.value,
         'isActive':    isActive.value,
         // ── Dimensions si catégorie tapis ──
@@ -192,11 +267,11 @@ class AddProductController extends GetxController {
           'Succès', 'Produit ajouté avec succès',
           backgroundColor: const Color(0xFF1D9E75),
           colorText:       Colors.white,
-          snackPosition:   SnackPosition.BOTTOM,
+          snackPosition:   SnackPosition.TOP,
           margin:          const EdgeInsets.all(16),
           borderRadius:    8,
         );
-        Get.back();
+          Get.offNamed('/admin/products');
       } else if (response.statusCode == 401) {
   await UserController.handleUnauthorized(); // ← ajout
 } else {

@@ -13,7 +13,7 @@ class CatalogController extends GetxController {
   final RxList<ProductModel> searchResults = <ProductModel>[].obs;
   final RxBool isSearching = false.obs;
 
-  static const String baseUrl = 'http://localhost:3000/api/v1';
+  static const String baseUrl = 'https://boutique-fflda.fr/api/v1';
 
   @override
   void onInit() {
