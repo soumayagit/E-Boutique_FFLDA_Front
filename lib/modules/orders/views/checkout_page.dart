@@ -267,10 +267,7 @@ class CheckoutController extends GetxController {
   }
 
   // ── Commande sur-mesure : envoi pour validation admin ────────────
-  // Crée la commande (statut AWAITING_ADMIN_REVIEW côté backend) sans
-  // jamais initier de session de paiement. Le client sera notifié une
-  // fois la commande validée/chiffrée par un administrateur.
- Future<void> _submitForAdminValidation() async {
+  Future<void> _submitForAdminValidation() async {
     if (buttonDisabled.value || isLoading.value) return;
     buttonDisabled.value = true;
     isLoading.value      = true;
@@ -292,7 +289,7 @@ class CheckoutController extends GetxController {
           'postalCode':    postalCodeCtrl.text.trim(),
           'phone':         phoneCtrl.text.trim(),
           'notes':         notesCtrl.text.trim(),
-          'paymentMethod': 'card', // sans effet : le paiement est bloqué tant que non validé
+          'paymentMethod': 'card',
           if (promoCode.value.isNotEmpty) 'promoCode': promoCode.value,
         }),
       );
@@ -317,13 +314,9 @@ class CheckoutController extends GetxController {
       orderCreated               = true;
       order.value                = OrderModel.fromJson(jsonDecode(response.body));
       isAwaitingValidation.value = true;
-if (Get.isRegistered<CartController>()) {
-  Get.find<CartController>().loadCart();
-}
-      // ── Redirection directe vers "Mes commandes" ──────────────────
-      // Le client voit immédiatement sa commande avec le statut
-      // AWAITING_ADMIN_REVIEW, sans passer par l'écran de confirmation
-      // du checkout.
+      if (Get.isRegistered<CartController>()) {
+        Get.find<CartController>().loadCart();
+      }
       Get.snackbar(
         'Commande envoyée',
         'Votre commande sur-mesure a été transmise pour validation. '
@@ -343,6 +336,7 @@ if (Get.isRegistered<CartController>()) {
       isLoading.value = false;
     }
   }
+
   Future<void> _processPaypalOrder() async {
     if (orderCreated) {
       Get.toNamed('/paypal-login', arguments: {
@@ -391,10 +385,9 @@ if (Get.isRegistered<CartController>()) {
 
       orderCreated = true;
       order.value  = OrderModel.fromJson(jsonDecode(orderResponse.body));
-// ── Rafraîchit le badge panier ──────────────────────────────────
-if (Get.isRegistered<CartController>()) {
-  Get.find<CartController>().loadCart();
-}
+      if (Get.isRegistered<CartController>()) {
+        Get.find<CartController>().loadCart();
+      }
       final paypalResponse = await http.post(
         Uri.parse('$kCheckoutApiUrl/payment/paypal/create-order'),
         headers: {
@@ -479,10 +472,9 @@ if (Get.isRegistered<CartController>()) {
 
       orderCreated = true;
       order.value  = OrderModel.fromJson(jsonDecode(response.body));
-// ── Rafraîchit le badge panier  ──────────────────────────────────
-if (Get.isRegistered<CartController>()) {
-  Get.find<CartController>().loadCart();
-}
+      if (Get.isRegistered<CartController>()) {
+        Get.find<CartController>().loadCart();
+      }
       if (paymentMethod.value == PaymentMethod.card) {
         await _processStripeCheckout();
       } else {
@@ -547,6 +539,35 @@ if (Get.isRegistered<CartController>()) {
     } catch (e) {
       error.value          = 'Erreur Stripe: $e';
       buttonDisabled.value = false;
+    }
+  }
+
+  // ── Téléchargement facture ───────────────────────────────────────────────
+  Future<void> downloadInvoice(String orderId) async {
+    try {
+      final token = await _getToken();
+      final response = await http.get(
+        Uri.parse('$kCheckoutApiUrl/orders/$orderId/invoice'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        final blob   = html.Blob([response.bodyBytes], 'application/pdf');
+        final url    = html.Url.createObjectUrlFromBlob(blob);
+        final anchor = html.AnchorElement(href: url)
+          ..setAttribute('download',
+              'facture-${orderId.substring(0, 8).toUpperCase()}.pdf')
+          ..click();
+        html.Url.revokeObjectUrl(url);
+      } else {
+        Get.snackbar('Erreur', 'Impossible de télécharger la facture',
+            backgroundColor: const Color(0xFFE30613),
+            colorText:       Colors.white,
+            snackPosition:   SnackPosition.TOP);
+      }
+    } catch (e) {
+      Get.snackbar('Erreur', 'Erreur de connexion',
+          snackPosition: SnackPosition.TOP);
     }
   }
 
@@ -772,40 +793,39 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              // ── Bandeau info si commande sur-mesure ─────────────────
               Obx(() {
-  final cartRegistered = Get.isRegistered<CartController>();
-  final needsValidation = cartRegistered
-      ? (Get.find<CartController>().cart.value != null &&
-          controller.requiresValidation)
-      : false;
+                final cartRegistered = Get.isRegistered<CartController>();
+                final needsValidation = cartRegistered
+                    ? (Get.find<CartController>().cart.value != null &&
+                        controller.requiresValidation)
+                    : false;
 
-  return needsValidation
-      ? Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color:        const Color(0xFFE6F1FB),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Row(
-            children: [
-              Icon(Icons.info_outline, color: primaryBlue, size: 16),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Votre panier contient un article sur-mesure. '
-                  'Il sera d\'abord examiné par notre équipe, '
-                  'qui vous enverra un devis avant tout paiement.',
-                  style: TextStyle(fontSize: 12, color: primaryBlue),
-                ),
-              ),
-            ],
-          ),
-        )
-      : const SizedBox();
-}),
+                return needsValidation
+                    ? Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color:        const Color(0xFFE6F1FB),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.info_outline, color: primaryBlue, size: 16),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Votre panier contient un article sur-mesure. '
+                                'Il sera d\'abord examiné par notre équipe, '
+                                'qui vous enverra un devis avant tout paiement.',
+                                style: TextStyle(fontSize: 12, color: primaryBlue),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox();
+              }),
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -957,7 +977,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              //_buildPromoSection(),
               const SizedBox(height: 12),
               Obx(() => controller.error.value.isNotEmpty
                   ? Padding(
@@ -1006,157 +1025,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ),
       ),
     );
-  }
-
-  // ── Promo ─────────────────────────────────────────────────────────────────
-
-  Widget _buildPromoSection() {
-    return Obx(() {
-      if (controller.promoResult.value != null) {
-        final promo = controller.promoResult.value!;
-        return Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color:        const Color(0xFFE1F5EE),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-                color: const Color(0xFF1D9E75).withOpacity(0.3)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.local_offer,
-                  color: Color(0xFF1D9E75), size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Code "${promo['code']}" appliqué ✅',
-                      style: const TextStyle(
-                          color:      Color(0xFF085041),
-                          fontSize:   13,
-                          fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      '- ${(promo['discountAmount'] as num).toStringAsFixed(2)} € → Total : ${(promo['newTotal'] as num).toStringAsFixed(2)} €',
-                      style: const TextStyle(
-                          color:   Color(0xFF085041),
-                          fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              GestureDetector(
-                onTap: controller.removePromo,
-                child: const Icon(Icons.close,
-                    color: Color(0xFF085041), size: 18),
-              ),
-            ],
-          ),
-        );
-      }
-
-      return _buildSectionCard(
-        icon:  Icons.local_offer_outlined,
-        title: 'Code promo',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color:        const Color(0xFFF8F9FA),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: controller.promoError.value.isNotEmpty
-                            ? primaryRed
-                            : const Color(0xFFE0E0E0),
-                      ),
-                    ),
-                    child: TextField(
-                      controller: controller.promoCtrl,
-                      style:      const TextStyle(
-                          fontSize: 13, color: primaryDark),
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: const InputDecoration(
-                        hintText:  'ex: FFLDA2026',
-                        hintStyle: TextStyle(
-                            color: Colors.grey, fontSize: 13),
-                        border:         InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
-                        prefixIcon: Icon(Icons.local_offer_outlined,
-                            color: Colors.grey, size: 18),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Obx(() => ElevatedButton(
-                 onPressed: controller.isApplyingPromo.value
-    ? null
-    : () async {
-        print("CLIC APPLIQUER PROMO");
-
-        final token = await controller._getToken();
-
-        final response = await http.get(
-          Uri.parse('$kCheckoutApiUrl/cart'),
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $token',
-          },
-        );
-
-        print("CART STATUS: ${response.statusCode}");
-        print("CART BODY: ${response.body}");
-
-        if (response.statusCode == 200) {
-          final data = jsonDecode(response.body);
-
-          final total = double.parse(
-            data['totalWithShipping'].toString(),
-          );
-
-          print("TOTAL ENVOYE PROMO: $total");
-
-          await controller.applyPromoCode(total);
-        }
-      },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryDark,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 13),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child: controller.isApplyingPromo.value
-                      ? const SizedBox(
-                          width: 16, height: 16,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2))
-                      : const Text('Appliquer',
-                          style: TextStyle(
-                              color:    Colors.white,
-                              fontSize: 13)),
-                )),
-              ],
-            ),
-            if (controller.promoError.value.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(controller.promoError.value,
-                    style: const TextStyle(
-                        color: primaryRed, fontSize: 12)),
-              ),
-          ],
-        ),
-      );
-    });
   }
 
   Widget _buildPaymentMethodCard({
@@ -1570,6 +1438,33 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         ],
                       ),
                     )),
+              // ── Téléchargement facture ────────────────────────────────
+              const SizedBox(height: 16),
+              Obx(() {
+                final ord = controller.order.value;
+                if (ord == null || controller.isAwaitingValidation.value) {
+                  return const SizedBox();
+                }
+                return SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFF1D9E75)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: () => controller.downloadInvoice(ord.id),
+                    icon: const Icon(Icons.download_outlined,
+                        color: Color(0xFF1D9E75), size: 20),
+                    label: const Text('Télécharger la facture',
+                        style: TextStyle(
+                            color:      Color(0xFF1D9E75),
+                            fontSize:   15,
+                            fontWeight: FontWeight.w600)),
+                  ),
+                );
+              }),
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity, height: 52,
@@ -1651,90 +1546,90 @@ class _CheckoutPageState extends State<CheckoutPage> {
     );
   }
 
- Widget _buildField(
-  String               label,
-  TextEditingController ctrl,
-  String               hint, {
-  TextInputType keyboardType = TextInputType.text,
-  int           maxLines     = 1,
-  RxString?     errorObs,
-}) {
-  if (errorObs != null) {
-    return Obx(() {
-      final hasError = errorObs.value.isNotEmpty;
-      return _buildFieldContent(
-          label, ctrl, hint,
-          keyboardType: keyboardType,
-          maxLines:     maxLines,
-          hasError:     hasError,
-          errorMsg:     errorObs.value,
-          onChanged:    (_) => errorObs.value = '');
-    });
+  Widget _buildField(
+    String               label,
+    TextEditingController ctrl,
+    String               hint, {
+    TextInputType keyboardType = TextInputType.text,
+    int           maxLines     = 1,
+    RxString?     errorObs,
+  }) {
+    if (errorObs != null) {
+      return Obx(() {
+        final hasError = errorObs.value.isNotEmpty;
+        return _buildFieldContent(
+            label, ctrl, hint,
+            keyboardType: keyboardType,
+            maxLines:     maxLines,
+            hasError:     hasError,
+            errorMsg:     errorObs.value,
+            onChanged:    (_) => errorObs.value = '');
+      });
+    }
+    return _buildFieldContent(
+        label, ctrl, hint,
+        keyboardType: keyboardType,
+        maxLines:     maxLines);
   }
-  return _buildFieldContent(
-      label, ctrl, hint,
-      keyboardType: keyboardType,
-      maxLines:     maxLines);
-}
 
-Widget _buildFieldContent(
-  String               label,
-  TextEditingController ctrl,
-  String               hint, {
-  TextInputType keyboardType = TextInputType.text,
-  int           maxLines     = 1,
-  bool          hasError     = false,
-  String        errorMsg     = '',
-  ValueChanged<String>? onChanged,
-}) {
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(label,
-          style: TextStyle(
-              fontSize:   12,
-              fontWeight: FontWeight.w600,
-              color:      hasError ? primaryRed : primaryDark)),
-      const SizedBox(height: 6),
-      Container(
-        decoration: BoxDecoration(
-          color:        const Color(0xFFF8F9FA),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: hasError ? primaryRed : const Color(0xFFE0E0E0),
-            width: hasError ? 1.5 : 1,
+  Widget _buildFieldContent(
+    String               label,
+    TextEditingController ctrl,
+    String               hint, {
+    TextInputType keyboardType = TextInputType.text,
+    int           maxLines     = 1,
+    bool          hasError     = false,
+    String        errorMsg     = '',
+    ValueChanged<String>? onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: TextStyle(
+                fontSize:   12,
+                fontWeight: FontWeight.w600,
+                color:      hasError ? primaryRed : primaryDark)),
+        const SizedBox(height: 6),
+        Container(
+          decoration: BoxDecoration(
+            color:        const Color(0xFFF8F9FA),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: hasError ? primaryRed : const Color(0xFFE0E0E0),
+              width: hasError ? 1.5 : 1,
+            ),
+          ),
+          child: TextField(
+            controller:   ctrl,
+            keyboardType: keyboardType,
+            maxLines:     maxLines,
+            onChanged:    onChanged,
+            style: const TextStyle(fontSize: 13, color: primaryDark),
+            decoration: InputDecoration(
+              hintText:  hint,
+              hintStyle: const TextStyle(
+                  color: Colors.grey, fontSize: 13),
+              border:         InputBorder.none,
+              contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 10),
+            ),
           ),
         ),
-        child: TextField(
-          controller:   ctrl,
-          keyboardType: keyboardType,
-          maxLines:     maxLines,
-          onChanged:    onChanged,
-          style: const TextStyle(fontSize: 13, color: primaryDark),
-          decoration: InputDecoration(
-            hintText:  hint,
-            hintStyle: const TextStyle(
-                color: Colors.grey, fontSize: 13),
-            border:         InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12, vertical: 10),
+        if (hasError && errorMsg.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const Icon(Icons.error_outline,
+                  color: primaryRed, size: 12),
+              const SizedBox(width: 4),
+              Text(errorMsg,
+                  style: const TextStyle(
+                      color: primaryRed, fontSize: 11)),
+            ],
           ),
-        ),
-      ),
-      if (hasError && errorMsg.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            const Icon(Icons.error_outline,
-                color: primaryRed, size: 12),
-            const SizedBox(width: 4),
-            Text(errorMsg,
-                style: const TextStyle(
-                    color: primaryRed, fontSize: 11)),
-          ],
-        ),
+        ],
       ],
-    ],
-  );
-}
+    );
+  }
 }
