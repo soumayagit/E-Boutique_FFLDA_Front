@@ -156,7 +156,7 @@ class _PaypalConfirmViewState extends State<PaypalConfirmView> {
     setState(() => isLoading = false);
 
     if (response.statusCode == 200 || response.statusCode == 201) {
-      Get.offAllNamed('/payment-success');
+  Get.offAllNamed('/payment-success', arguments: {'orderId': orderId});
     } else {
       Get.snackbar('Erreur', 'Le paiement n\'a pas pu être confirmé',
           backgroundColor: const Color(0xFFE30613),
