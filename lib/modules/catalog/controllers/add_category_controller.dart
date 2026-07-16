@@ -14,7 +14,7 @@ class AddCategoryController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxString error   = ''.obs;
 
-  // ── Gestion de l'image choisie localement ──
+  // ── Nouveau : gestion de l'image choisie localement ──
   final Rx<Uint8List?> pickedImageBytes = Rx<Uint8List?>(null);
   final RxString pickedImageName = ''.obs;
   final RxBool isUploadingImage = false.obs;
@@ -30,6 +30,7 @@ class AddCategoryController extends GetxController {
     final bytes = await file.readAsBytes();
     pickedImageBytes.value = bytes;
     pickedImageName.value = file.name;
+    // On vide le champ URL manuel : c'est l'image choisie qui primera
     imageUrlCtrl.clear();
   }
 
@@ -97,7 +98,7 @@ class AddCategoryController extends GetxController {
         final uploadedUrl = await _uploadImage();
         if (uploadedUrl == null) {
           isLoading.value = false;
-          return;
+          return; // error déjà renseignée par _uploadImage()
         }
         finalImageUrl = uploadedUrl;
       }

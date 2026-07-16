@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PaypalConfirmView extends StatefulWidget {
   const PaypalConfirmView({super.key});
@@ -136,14 +139,36 @@ class _PaypalConfirmViewState extends State<PaypalConfirmView> {
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(24)),
                           ),
-                          onPressed: () {
-                            setState(() => isLoading = true);
-                            Future.delayed(
-                                const Duration(seconds: 2), () {
-                              setState(() => isLoading = false);
-                              Get.offAllNamed('/payment-success');
-                            });
-                          },
+                        onPressed: () async {
+  setState(() => isLoading = true);
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('access_token');
+
+    final response = await http.post(
+      Uri.parse('https://boutique-fflda.fr/api/v1/payment/paypal/capture/$orderId'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    setState(() => isLoading = false);
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      Get.offAllNamed('/payment-success');
+    } else {
+      Get.snackbar('Erreur', 'Le paiement n\'a pas pu être confirmé',
+          backgroundColor: const Color(0xFFE30613),
+          colorText: Colors.white,
+          snackPosition: SnackPosition.TOP);
+    }
+  } catch (e) {
+    setState(() => isLoading = false);
+    Get.snackbar('Erreur', 'Erreur de connexion',
+        snackPosition: SnackPosition.TOP);
+  }
+},
                           child: isLoading
                               ? const SizedBox(
                                   width: 20, height: 20,

@@ -404,21 +404,74 @@ Widget _buildImageCard() {
       children: [
         _cardTitle(Icons.photo_outlined, 'Image du produit'),
         const SizedBox(height: 12),
-        Container(
-          height: 160,
-          width:  double.infinity,
-          decoration: BoxDecoration(
-            color:        const Color(0xFFEEF1F8),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Center(
-            child: Icon(Icons.image_outlined,
-                color: Colors.grey, size: 48),
-          ),
-        ),
+        Obx(() {
+          final bytes = controller.pickedImageBytes.value;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                height: 160,
+                width:  double.infinity,
+                decoration: BoxDecoration(
+                  color:        const Color(0xFFEEF1F8),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: bytes != null
+                    ? Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.memory(bytes, fit: BoxFit.cover),
+                          Positioned(
+                            top: 6, right: 6,
+                            child: GestureDetector(
+                              onTap: controller.clearPickedImage,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: const BoxDecoration(
+                                    color: Colors.black54,
+                                    shape: BoxShape.circle),
+                                child: const Icon(Icons.close,
+                                    color: Colors.white, size: 16),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : const Center(
+                        child: Icon(Icons.image_outlined,
+                            color: Colors.grey, size: 48),
+                      ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: controller.isUploadingImage.value
+                    ? null
+                    : controller.pickImage,
+                icon: const Icon(Icons.upload_outlined, size: 18),
+                label: Text(bytes == null
+                    ? 'Choisir une image depuis mon appareil'
+                    : 'Changer l\'image'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: primaryDark,
+                  side: const BorderSide(color: Color(0xFFE0E0E0)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ],
+          );
+        }),
         const SizedBox(height: 12),
-        _buildField('URL de l\'image', controller.imageUrlCtrl,
-            hint: 'https://...'),
+        Obx(() => IgnorePointer(
+              ignoring: controller.pickedImageBytes.value != null,
+              child: Opacity(
+                opacity:
+                    controller.pickedImageBytes.value != null ? 0.4 : 1,
+                child: _buildField(
+                    'URL de l\'image', controller.imageUrlCtrl,
+                    hint: 'https://...'),
+              ),
+            )),
         const SizedBox(height: 6),
         const Text('Colle l\'URL d\'une image hébergée en ligne',
             style: TextStyle(fontSize: 11, color: Colors.grey)),
