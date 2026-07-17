@@ -10,7 +10,7 @@ import 'package:flutter/foundation.dart';
 import '../../users/controllers/user_controller.dart';
 import '../../cart/controllers/cart_controller.dart';
 
-const String kCheckoutApiUrl = 'https://boutique-fflda.fr/api/v1';
+const String kCheckoutApiUrl = 'https://api.boutique-fflda.fr/api/v1';
 
 enum PaymentMethod { card, paypal, cod }
 

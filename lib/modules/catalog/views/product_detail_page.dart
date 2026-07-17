@@ -11,7 +11,7 @@ import 'zoomable_image.dart';
 import '../../cart/controllers/cart_controller.dart';
 import 'package:e_boutique_front/core/widgets/main_layout.dart';
 
-const String kApiBaseUrl = 'https://boutique-fflda.fr/api/v1';
+const String kApiBaseUrl = 'https://api.boutique-fflda.fr/api/v1';
 
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({Key? key, required this.product}) : super(key: key);
@@ -676,7 +676,7 @@ void _pickPlanFile() {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(18),
           child: imageUrl != null
               ? ZoomableImage(imageUrl: imageUrl, height: height)
               : Container(
@@ -689,14 +689,14 @@ void _pickPlanFile() {
                   ),
                 ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Row(
           children: List.generate(4, (i) => Expanded(
             child: Container(
               margin: EdgeInsets.only(right: i < 3 ? 8 : 0),
-              height: 60,
+              height: 64,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 color: const Color(0xFFEEF1F8),
                 border: i == 0
                     ? Border.all(color: const Color(0xFF185FA5), width: 2)
@@ -704,7 +704,7 @@ void _pickPlanFile() {
               ),
               child: i == 0 && imageUrl != null
                   ? ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                       child: Image.network(imageUrl, fit: BoxFit.cover))
                   : Icon(Icons.photo_outlined,
                       color: Colors.grey[400], size: 22),
@@ -775,18 +775,19 @@ void _pickPlanFile() {
                   : () => setState(() => _selectedSize = v.size),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 9),
+                width:  44,
+                height: 40,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color:        isSelected ? primaryDark : Colors.white,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6),
                   border: Border.all(
                     color: isSelected
                         ? primaryDark
                         : isOutOfStock
                             ? const Color(0xFFE0E0E0)
                             : const Color(0xFFCCCCCC),
-                    width: isSelected ? 2 : 1,
+                    width: 1,
                   ),
                 ),
                 child: Text(
@@ -796,7 +797,7 @@ void _pickPlanFile() {
                         ? Colors.grey[400]
                         : isSelected ? Colors.white : primaryDark,
                     fontSize:   13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     decoration: isOutOfStock
                         ? TextDecoration.lineThrough
                         : null,
@@ -886,6 +887,69 @@ void _pickPlanFile() {
     );
   }
 
+  // ── Info tile (livraison / retours) ───────────────────────────────────────
+
+  Widget _buildInfoTile(IconData icon, String title, String subtitle) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFF0F0F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: primaryDark, size: 20),
+          const SizedBox(height: 8),
+          Text(title,
+              style: const TextStyle(
+                  fontSize: 12, fontWeight: FontWeight.w700, color: primaryDark)),
+          if (subtitle.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(subtitle,
+                style: const TextStyle(fontSize: 11, color: Colors.grey)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ── Liste de caractéristiques (à partir de la description) ────────────────
+
+  List<Widget> _buildFeatureList(String description) {
+    final parts = description
+        .split(RegExp(r'[,.•\n]'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
+    if (parts.length <= 1) {
+      return [
+        Text(description,
+            style: const TextStyle(
+                fontSize: 14, color: Colors.black87, height: 1.6)),
+      ];
+    }
+
+    return parts.map((feature) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.check,
+              color: primaryDark, size: 16),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(feature,
+                style: const TextStyle(
+                    fontSize: 13, color: Colors.black87, height: 1.4)),
+          ),
+        ],
+      ),
+    )).toList();
+  }
+
   // ── Infos produit ─────────────────────────────────────────────────────────
 
   Widget _buildProductInfo() {
@@ -936,34 +1000,32 @@ final isTapisLutte = categoryName.contains('tapis') ||
         ],
         Text(product.name.toString().toUpperCase(),
             style: const TextStyle(
-                fontSize:   28,
-                fontWeight: FontWeight.w900,
+                fontSize:   26,
+                fontWeight: FontWeight.w800,
                 color:      primaryDark,
-                height: 1.1)),
+                height: 1.15)),
         const SizedBox(height: 12),
         Row(
           children: [
-            _buildStars(_averageRating, size: 16, color: primaryRed),
-            const SizedBox(width: 8),
+            _buildStars(_averageRating, size: 14, color: primaryRed),
+            const SizedBox(width: 6),
             Text(_averageRating.toStringAsFixed(1),
                 style: const TextStyle(
-                    fontSize: 13, color: Colors.grey, fontWeight: FontWeight.w600)),
-            const SizedBox(width: 6),
-            const Text('·', style: TextStyle(color: Colors.grey)),
-            const SizedBox(width: 6),
+                    fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 4),
+            const Text('·', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            const SizedBox(width: 4),
             Text('$_reviewCount avis',
-                style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                style: const TextStyle(fontSize: 12, color: Colors.grey)),
           ],
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         Text('${product.price.toStringAsFixed(2)} €',
             style: const TextStyle(
-                fontSize:   26,
-                fontWeight: FontWeight.w900,
+                fontSize:   28,
+                fontWeight: FontWeight.w800,
                 color:      primaryDark)),
-        const SizedBox(height: 6),
-        _buildStockStatus(product.stock as int),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
         if (product.description != null &&
             (product.description as String).isNotEmpty) ...[
@@ -972,7 +1034,7 @@ final isTapisLutte = categoryName.contains('tapis') ||
                   fontSize: 14,
                   color:    Colors.black87,
                   height:   1.6)),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
         ],
 
         // ── US338 : section tapis de lutte ────────────────────────────
@@ -984,19 +1046,56 @@ final isTapisLutte = categoryName.contains('tapis') ||
         // ── Produit normal ────────────────────────────────────────────
         if (!isTapisLutte && !isDocument) ...[
           _buildSizeSelector(variants),
-          _buildQuantitySelectorWithMax(maxStock),
-          const SizedBox(height: 16),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              Container(
+                decoration: BoxDecoration(
+                  border:       Border.all(color: const Color(0xFFE0E0E0)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: _quantity > 1
+                          ? () => setState(() => _quantity--)
+                          : null,
+                      icon:  const Icon(Icons.remove, size: 18),
+                      color: primaryDark,
+                    ),
+                    SizedBox(
+                      width: 36,
+                      child: Text('$_quantity',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              fontSize:   16,
+                              fontWeight: FontWeight.w700,
+                              color:      primaryDark)),
+                    ),
+                    IconButton(
+                      onPressed: _quantity < maxStock
+                          ? () => setState(() => _quantity++)
+                          : null,
+                      icon: Icon(Icons.add,
+                          size:  18,
+                          color: _quantity < maxStock
+                              ? primaryDark
+                              : Colors.grey[300]),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: canAddToCart
                         ? primaryRed
                         : Colors.grey[400],
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    elevation: 0,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
+                        borderRadius: BorderRadius.circular(8)),
                   ),
                   onPressed: canAddToCart
     ? () async {
@@ -1036,10 +1135,13 @@ final isTapisLutte = categoryName.contains('tapis') ||
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              _WishlistButton(productId: widget.product.id),
             ],
           ),
+          const SizedBox(height: 20),
+          if (product.description != null &&
+              (product.description as String).isNotEmpty)
+            ..._buildFeatureList(product.description as String),
+          const SizedBox(height: 8),
         ],
 
         // ── Document ──────────────────────────────────────────────────
@@ -1493,7 +1595,7 @@ class _WishlistButton extends StatefulWidget {
 
 class _WishlistButtonState extends State<_WishlistButton> {
   static const Color primaryRed = Color(0xFFE30613);
-  static const String _apiUrl   = 'https://boutique-fflda.fr/api/v1';
+  static const String _apiUrl   = 'https://api.boutique-fflda.fr/api/v1';
 
   bool _isFav   = false;
   bool _loading = false;

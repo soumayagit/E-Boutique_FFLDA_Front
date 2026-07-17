@@ -33,7 +33,7 @@ class AddProductController extends GetxController {
   final RxString pickedImageName = ''.obs;
   final RxBool isUploadingImage = false.obs;
 
-  static const String baseUrl = 'https://boutique-fflda.fr/api/v1';
+  static const String baseUrl = 'https://api.boutique-fflda.fr/api/v1';
 
   // Vérifie si la catégorie sélectionnée est "Tapis"
   bool get isTapisCategory {

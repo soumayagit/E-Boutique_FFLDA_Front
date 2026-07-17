@@ -5,7 +5,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-const String kInvoiceApiUrl = 'https://boutique-fflda.fr/api/v1';
+const String kInvoiceApiUrl = 'https://api.boutique-fflda.fr/api/v1';
 
 class PaymentSuccessView extends StatelessWidget {
   const PaymentSuccessView({super.key});

@@ -28,7 +28,7 @@ class AuthController extends GetxController {
   final passwordError    = ''.obs;
   final passwordStrength = PasswordStrength.empty.obs;
 
-  static const baseUrl = 'https://boutique-fflda.fr/api/v1';
+static const baseUrl = 'https://api.boutique-fflda.fr/api/v1';
 
   void togglePassword() => obscurePassword.value = !obscurePassword.value;
   void toggleConfirm()  => obscureConfirm.value  = !obscureConfirm.value;

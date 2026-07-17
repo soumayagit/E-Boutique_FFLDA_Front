@@ -146,7 +146,7 @@ class _PaypalConfirmViewState extends State<PaypalConfirmView> {
     final token = prefs.getString('access_token');
 
     final response = await http.post(
-      Uri.parse('https://boutique-fflda.fr/api/v1/payment/paypal/capture/$orderId'),
+      Uri.parse('https://api.boutique-fflda.fr/api/v1/payment/paypal/capture/$orderId'),
       headers: {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',

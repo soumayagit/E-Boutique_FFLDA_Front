@@ -23,7 +23,7 @@ class UserController extends GetxController {
   final obscureNew     = true.obs;
   final obscureConfirm = true.obs;
 
-  static const baseUrl = 'https://boutique-fflda.fr/api/v1';
+static const baseUrl = 'https://api.boutique-fflda.fr/api/v1';
   String? _token;
 
   @override
